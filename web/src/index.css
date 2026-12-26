@@ -1,0 +1,162 @@
+@import "./theme/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg-page);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: var(--fs-body);
+    font-feature-settings: "tnum" 1, "cv11" 1; /* tabular numerals everywhere */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  /* Form controls do not inherit the body's numerals; keep digits fixed-width there too. */
+  button,
+  input,
+  select,
+  textarea {
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  [data-theme] {
+    color: var(--text-primary);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* §2 Card: bg-card, 1px border, r-card, padding 24 (16 on mobile), no shadow. */
+  .axis-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    padding: var(--card-pad);
+  }
+  /* §2 action link: 12px uppercase, 0.06em tracking, text-muted, with ↗. */
+  .axis-action {
+    font-size: var(--fs-caption);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .axis-action:hover {
+    color: var(--accent);
+  }
+  .axis-micro-header {
+    font-size: var(--fs-micro);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .axis-money-glyph {
+    font-size: 0.62em;
+    vertical-align: 0.38em;
+    margin-right: 0.04em;
+    font-weight: inherit;
+  }
+  .axis-scroll-x {
+    /* relative: absolutely positioned children (sr-only text) stay clipped by the scroller */
+    position: relative;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Home Screen mode draws under the iPhone status bar, whose text is always white there. */
+  .axis-statusbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 40;
+    height: var(--safe-t);
+    background: var(--statusbar);
+  }
+  .axis-touch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /*
+   * §8 hit area for small controls (InfoTip, freshness badge, card action link): the visible
+   * element keeps its size; a centred pseudo-element extends the target to 40 px on hover
+   * devices and 44 px on touch.
+   */
+  .axis-hit {
+    position: relative;
+  }
+  .axis-hit::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+  @media (hover: none), (max-width: 768px) {
+    .axis-hit::after {
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+    }
+  }
+  /* §8 press feedback: 0.96, transform + colour only (never `transition: all`). */
+  .axis-press {
+    transition-property: transform, background-color, color;
+    transition-duration: 120ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  .axis-press:active {
+    transform: scale(0.96);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .axis-press {
+      transition-property: background-color, color;
+    }
+    .axis-press:active {
+      transform: none;
+    }
+  }
+  /* §8 popover (InfoTip, freshness tooltip): fixed, clamped to the viewport by Popover. */
+  .axis-popover {
+    position: fixed;
+    z-index: 60;
+    max-width: min(300px, calc(100vw - 16px));
+    padding: 8px 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 4px 12px rgb(0 0 0 / 0.16);
+    text-align: left;
+    text-wrap: pretty;
+    white-space: normal;
+  }
+  /* §8 titles balance; narrative text wraps pretty. */
+  .axis-title {
+    text-wrap: balance;
+  }
+  .axis-prose {
+    text-wrap: pretty;
+  }
+}

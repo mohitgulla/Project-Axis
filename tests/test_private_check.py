@@ -27,6 +27,13 @@ def test_numbers_are_blocked_without_being_printed(text):
     assert FAKE_SSN not in str(found) and FAKE_ACCOUNT not in str(found)
 
 
+def test_only_the_app_icon_is_allowed():
+    icon = "web/public/apple-touch-icon.png"
+    assert check.problems(icon, b"\0") == []
+    for name in (f"x/{icon}", f"{icon}.png", "web/public/other.png", "web/public/icon.jpg"):
+        assert check.problems(name, b"")
+
+
 def test_ordinary_text_passes():
     assert check.problems("notes.md", b"Sold 1,000 shares on 2026-01-02 in ..2345") == []
 

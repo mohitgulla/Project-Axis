@@ -17,6 +17,8 @@ PATTERNS = {
     "long number (account or tax ID)": re.compile(r"(?<![\w.-])\d{9,17}(?![\w-])"),
 }
 SKIP_TEXT = {"uv.lock"}
+# The Home Screen icon of Axis Tower. Allowed by exact path; every other image stays blocked.
+ALLOWED = {"web/public/apple-touch-icon.png"}
 
 
 def git(*args: str) -> bytes:
@@ -25,6 +27,8 @@ def git(*args: str) -> bytes:
 
 def problems(name: str, data: bytes) -> list[str]:
     """Return a description of each problem in one file."""
+    if name in ALLOWED:
+        return []
     if BLOCKED.search(name):
         return [f"{name}: file type or location is not allowed"]
     if name in SKIP_TEXT:

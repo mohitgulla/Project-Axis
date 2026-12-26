@@ -4,8 +4,13 @@ Personal finance tracking. Tax is the first module: tax lots, realized gains, wa
 
 This repo holds code, rules and made-up test data only. Personal files live outside it, in the folder named by `AXIS_DATA_DIR`.
 
-    make setup    # turns on the pre-commit check and installs dependencies
-    make check    # lint, tests and the private-data check
+    make setup    # turns on the pre-commit check and installs dependencies (needs uv and Node)
+    make check    # lint, tests, browser tests and the private-data check
+
+Open Axis Tower, the web app, at http://127.0.0.1:4190. It shows made-up data for now:
+
+    make web
+    uv run python -m axis.tower
 
 Load the Robinhood activity CSVs into the vault database. It is safe to run again. It prints counts, dates and every event that is still open with the reason. It never prints amounts or tickers:
 
@@ -21,4 +26,4 @@ Sign in to Robinhood. Only the owner does this, in a browser on the Mac mini, wh
     uv run python -m axis.robinhood_login status
     uv run python -m axis.robinhood_login check
 
-Plan: `docs/PLAN.md`. Rules for agents: `AGENTS.md`.
+Plan: `docs/PLAN.md`. App design: `docs/TOWER_DESIGN.md`. Rules for agents: `AGENTS.md`.
