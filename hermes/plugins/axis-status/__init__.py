@@ -1,7 +1,7 @@
 # ruff: noqa: N999 (Hermes plugin folders use hyphens)
 """!axis: read-only status for Project Axis.
 
-    !axis            build progress, open PRs, what is next, tickets for the owner
+    !axis            build progress, open PRs, what is next, open tickets
     !axis all        also list every step with its cards and their PRs
     !axis <id|step>  one step or card, for example `!axis 2` or `!axis 2.1`
 
@@ -176,17 +176,18 @@ def _tax_key(card: dict) -> tuple[str, str] | None:
 
 
 def _ticket_line(card: dict, board: dict, items: dict[tuple[str, str], dict]) -> str:
-    """An owner or tax ticket, what it waits for and the build cards it holds up."""
+    """An owner or tax ticket, who or what it is waiting on and the build cards it holds up."""
     item = items.get(_tax_key(card))
     name = f"{card['title'].split(' · ')[0]} · {item['topic']}" if item else card["title"]
     waits = [_short(c) for c in _open_needs(card, board)]
     why = board["notes"].get(card["id"]) or (item["settled_by"] if item else "")
     if waits:
-        why = f"needs {', '.join(waits)}"
+        who = ", ".join(waits)
     elif card["status"] == "blocked":
-        why = f"waits for {why or 'a reason; none recorded'}"
-    elif why == OWNER:
-        why = ""
+        who = why or "something not recorded"
+    else:
+        more = re.sub(rf"^{OWNER}\b\s*", "", why)
+        who = f"you: {more}" if more else "you"
     held = [
         _short(c)
         for c in board["cards"]
@@ -194,9 +195,8 @@ def _ticket_line(card: dict, board: dict, items: dict[tuple[str, str], dict]) ->
         and c["status"] != "done"
         and card["id"] in board["needs"].get(c["id"], [])
     ]
-    parts = [why, f"holds up {', '.join(held)}" if held else ""]
-    detail = " · ".join(p for p in parts if p)
-    return f"• `{card['id']}` {name}" + (f"\n    ↳ {detail}" if detail else "")
+    holds = f" · holds up {', '.join(held)}" if held else ""
+    return f"• `{card['id']}` {name}\n    ↳ waiting on {who}{holds}"
 
 
 def _tax_mismatches(tickets: list[dict], items: dict[tuple[str, str], dict]) -> list[str]:
@@ -270,7 +270,7 @@ def render(
         ),
     ]
     if tickets:
-        lines.append(f"Other tickets: {len(yours)} for you · {len(others)} waiting")
+        lines.append(f"Tickets: {len(yours)} waiting on you · {len(others)} on others")
 
     def section(title: str, rows: list[str]) -> None:
         if rows:
@@ -291,11 +291,7 @@ def render(
     if len(ready) > MAX_NEXT:
         rows.append(f"…and {len(ready) - MAX_NEXT} more")
     section("⏭️ Up next", rows)
-    section("🙋 Tickets for you", [_ticket_line(c, board, open_items) for c in yours])
-    section(
-        "⏳ Tickets waiting on someone or something else",
-        [_ticket_line(c, board, open_items) for c in others],
-    )
+    section("🎫 Open tickets", [_ticket_line(c, board, open_items) for c in yours + others])
     if items is None:
         section("⚠️ Tax items", ["• Could not read the vault, so tax topics are missing."])
     else:
@@ -311,7 +307,7 @@ def render(
             rows = [_tree_line(c, board, prs) for c in _children(step, board)]
             section(f"{step['title']}{_linked(step, prs)}", rows or [f"• {step['status']}"])
     else:
-        lines += ["", "`!axis all` for every build card · `!axis 2.1` or `!axis <id>` for one"]
+        lines += ["", "`!axis all` for every build card · `!axis <id>` for one"]
     return "\n".join(lines)
 
 
