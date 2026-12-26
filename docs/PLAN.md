@@ -9,13 +9,14 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 
 ## 2. Setup
 - Separate from Project Arc: its own repo, database and Robinhood client. Same Mac mini, Hermes and Slack.
+- Arc and Axis do not depend on each other. Arc never reads Axis data, and Axis sends nothing to Arc. The owner decides what to share.
 - Slack: private `#project-axis`; later personas use `#axis-<name>`. Hermes profile: `axis`; personas `axis-<name>`.
 - Status: `!axis` in Slack, fed by the `project-axis` board. See `docs/STATUS_COMMAND.md`.
 - Tax is the first module.
 - Principles: deterministic math, local data, tests. No model calculates a tax figure.
 
 ## 3. Accounts
-- Track four Robinhood accounts: two individual accounts, the Roth IRA and Arc's account.
+- Track four Robinhood accounts: two individual accounts, the Roth IRA and the account Arc trades in. Axis reads that account from Robinhood, not from Arc.
 - A fifth, managed account closed in 2026. Include it for 2026 history only.
 - Taxable accounts count in the totals. The Roth is used for wash-sale matching only.
 - Employer stock sales count in the totals and the carryover. Vests count as acquisitions.
@@ -48,7 +49,7 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 
 ## 6. Don't-buy-until list
 - For each loss, list the ticker and the last day of its 30-day window. The current list is `tax/dont_buy_until.csv` in the vault.
-- Arc needs this list before its first live order, even if entered by hand. That is a change in Arc and needs its own approval.
+- The list is for the owner, who decides what to do with it.
 
 ## 7. Private files
 The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's Mac user:
@@ -85,8 +86,8 @@ Safeguards:
 2. [ ] Import CSVs, MCP history, crypto and employer stock into a local database.
 3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle `tax/2026/open_items.csv` in the vault.
 4. [ ] Read-only Robinhood client and daily sync, compared with the CSV-built lots.
-5. [ ] Tailscale web page for the Home Screen: carryover used and remaining, against targets. Arc Tower only links to it.
-6. [ ] Don't-buy-until export for Arc.
+5. [ ] Tailscale web page for the Home Screen: carryover used and remaining, against targets.
+6. [ ] Don't-buy list for the owner.
 7. [ ] Check against the 1099s, then TurboTax.
 
 **Done when** the 2026 total reconciles to the broker's raw total with every difference named, and later to the 1099s.

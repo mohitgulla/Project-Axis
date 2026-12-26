@@ -12,7 +12,7 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 ## Robinhood
 - Read only: no orders, cancels or exercises. Pass every tool name through `require_read` before the request.
 - Adding a tool to `READ_TOOLS` needs the owner's approval.
-- Leave Project Arc's code, login and guard alone. Changes there need separate approval.
+- Leave Project Arc's code, login and guard alone. Arc and Axis do not depend on each other: no shared data, no links, nothing sent to Arc.
 
 ## Tax figures
 - Code calculates every figure; a model never does. Use `Decimal` and New York dates.
