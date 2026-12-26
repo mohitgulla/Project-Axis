@@ -93,7 +93,7 @@ Safeguards:
 2. [ ] Import CSVs, MCP history, crypto and employer stock into a local database.
 3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle `tax/2026/open_items.csv` in the vault.
 4. [ ] Read-only Robinhood client and daily sync, compared with the CSV-built lots.
-5. [ ] Axis Tower app shell: five tabs with made-up data, then opened on the phone over Tailscale. Built early, alongside steps 2 to 4.
+5. [x] Axis Tower app shell: five tabs with made-up data, then opened on the phone over Tailscale. Built early, alongside steps 2 to 4.
 6. [ ] Don't-buy list for the owner.
 7. [ ] Check against the 1099s, then TurboTax.
 8. [ ] Net Worth tab.
@@ -118,7 +118,7 @@ Steps 8 to 12 each start only after the owner approves that tab's plan on its ca
 A view-only web app, added to the iPhone Home Screen from Safari.
 
 - **Look:** the same theme, components and density as Arc Tower, designed for the phone first. The code is copied once; after that the two are separate.
-- **Access:** Tailscale only, at `http://mac-mini:4004`, never the local network or the public internet. It runs as the Mac service `com.projectaxis.tower` from its own copy in `~/.axis/tower`. Before it shows real data, the owner decides whether Tailscale alone is enough or it needs a login too.
+- **Access:** Tailscale only, at `http://mac-mini:4004`, never the local network or the public internet. It runs as the Mac service `com.projectaxis.tower` from its own copy in `~/.axis/tower`. It has no login of its own, so any device on the owner's Tailscale network can open it. Ask the owner again before adding a device or person to that network.
 - **Figures:** the app does no math. It shows what Axis code calculated, with the data date, an estimate label where needed and a clear mark on old data. Accounts show the last four digits only.
 - **Made-up data** carries a visible label. Real data stays in the vault and is read when a page opens.
 
@@ -151,3 +151,4 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 8 | 2026-12-26 | Axis Tower copies Arc Tower's code once, then the two are separate | same look without a dependency |
 | 9 | 2026-12-26 | Axis takes its working rules from what worked in Arc, without its experiment rules, split CI jobs or nightly full runs | Axis is smaller, and a private repo's CI uses a monthly allowance |
 | 10 | 2026-12-26 | Axis Tower opens at `http://mac-mini:4004`, without https | the name is easier to type than the address, and Tailscale already encrypts the traffic |
+| 11 | 2026-12-26 | Axis Tower may show real figures over Tailscale without a login | only the owner's iPhone and the Mac mini are on the network |
