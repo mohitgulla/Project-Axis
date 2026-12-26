@@ -15,4 +15,10 @@ Load the employer stock vests, lots and sales. It is also safe to run again, and
 
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.employer
 
+Sign in to Robinhood. Only the owner does this, in a browser on the Mac mini, while Arc is not trading. `status` reads the saved login and `check` lists the accounts it can read, by last four digits:
+
+    uv run python -m axis.robinhood_login login
+    uv run python -m axis.robinhood_login status
+    uv run python -m axis.robinhood_login check
+
 Plan: `docs/PLAN.md`. Rules for agents: `AGENTS.md`.
