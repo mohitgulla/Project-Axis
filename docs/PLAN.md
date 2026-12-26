@@ -135,3 +135,18 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 - Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
 - The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
+
+## 12. Decisions
+Add a row in the PR that makes the decision. If a decision changes, edit its row and the rules it affects in the same PR. Keep figures and tickers out.
+
+| # | Date | Decision | Why |
+|---|---|---|---|
+| 1 | 2026-12-25 | Real figures and files stay in the vault; the repo holds code, rules and made-up test data | git history is hard to erase, even in a private repo |
+| 2 | 2026-12-25 | Code calculates every tax figure; a model never does | a figure must be repeatable and traceable to its source |
+| 3 | 2026-12-25 | Robinhood access is a fixed list of read tools | Robinhood offers no read-only login, so the list is the only barrier |
+| 4 | 2026-12-25 | Arc and Axis share no data, code or logins | the owner decides what to share between them |
+| 5 | 2026-12-25 | Wash-sale matches are marked `certain` or `judgement`, with totals both ways | the tax preparer settles the judgement calls |
+| 6 | 2026-12-26 | Build cards start one at a time, and only the owner merges | the merge is the approval step |
+| 7 | 2026-12-26 | An unknown activity type stops the import | a guessed meaning could change a tax figure unnoticed |
+| 8 | 2026-12-26 | Axis Tower copies Arc Tower's code once, then the two are separate | same look without a dependency |
+| 9 | 2026-12-26 | Axis takes its working rules from what worked in Arc, without its experiment rules, split CI jobs or nightly full runs | Axis is smaller, and a private repo's CI uses a monthly allowance |
