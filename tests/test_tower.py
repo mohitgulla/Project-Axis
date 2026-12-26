@@ -75,7 +75,7 @@ def test_only_get_is_answered(ask, method, path):
     assert response.getheader("Allow") == "GET"
 
 
-@pytest.mark.parametrize("host", ["example.com", "example.com:4190", "127.0.0.1.example.com"])
+@pytest.mark.parametrize("host", ["example.com", "example.com:4004", "127.0.0.1.example.com"])
 def test_other_host_names_are_refused(ask, host):
     response, body = ask("/api/taxes", host=host)
     assert response.status == 403
@@ -122,6 +122,34 @@ def test_refuses_to_listen_anywhere_else(host):
 def test_only_tailscale_callers_get_through(client, allowed):
     server = tower.TailscaleServer(("127.0.0.1", 0), tower.Handler, bind_and_activate=False)
     assert server.verify_request(None, (client, 50000)) is allowed
+    server.server_close()
+
+
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("mac-mini:4004", 200),
+        ("100.64.0.9:4004", 200),
+        ("mac-mini.example.com:4004", 403),
+        ("other-mac:4004", 403),
+        ("127.0.0.1:4004", 403),
+        ("localhost:4004", 403),
+    ],
+)
+def test_names_accepted_on_tailscale(monkeypatch, tmp_path, name, status):
+    """The real handler for a Tailscale address, listening on this Mac so the test can reach it."""
+    monkeypatch.setattr(
+        tower,
+        "TailscaleServer",
+        lambda address, handler: tower.ThreadingHTTPServer(("127.0.0.1", 0), handler),
+    )
+    server = tower.make_server(0, tmp_path, host="100.64.0.9")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+    connection.request("GET", "/api/health", headers={"Host": name})
+    assert connection.getresponse().status == status
+    connection.close()
+    server.shutdown()
     server.server_close()
 
 

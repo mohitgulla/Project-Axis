@@ -9,7 +9,7 @@ export default defineConfig({
   build: { sourcemap: false, chunkSizeWarningLimit: 1200, assetsInlineLimit: 0 },
   server: {
     host: "127.0.0.1",
-    proxy: { "/api": "http://127.0.0.1:4190" },
+    proxy: { "/api": "http://127.0.0.1:4004" },
   },
   test: {
     environment: "node",
