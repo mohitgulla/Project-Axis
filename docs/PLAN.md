@@ -39,6 +39,8 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 - MCP realized P&L is raw. It does not adjust for wash sales.
 - The activity CSVs hold no crypto rows. Event contracts show only as cash moved in or out.
 - An activity type that is not in `axis/events.py` stops the import. Add it there with its meaning.
+- Employer stock files are `library/derived/<ticker>/<ticker>_<kind>.csv`, where kind is `rsu_releases_<year>`, `rsu_lots_<date>`, `sales_<year>` or `next_vest`. Their columns are in `axis/employer.py`.
+- The plan has already added its own wash-sale adjustments to some lots. Axis keeps them in a separate column. A sale's basis from the plan can include them too.
 - Report the combined taxable total until per-account differences from share transfers are traced.
 
 ## 5. Wash-sale rules
