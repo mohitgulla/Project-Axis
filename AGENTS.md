@@ -21,4 +21,4 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 
 ## Workflow
 - `make check` must pass. Work on a branch and open a PR; the owner approves merges.
-- Track steps on the `project-axis` board, which feeds `!axis`. Rules: `docs/STATUS_COMMAND.md`.
+- Every PR belongs to a card on the `project-axis` board, which feeds `!axis`. End the PR description with `Card: <id>`. Rules: `docs/STATUS_COMMAND.md`.
