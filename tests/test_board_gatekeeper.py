@@ -62,12 +62,16 @@ class World:
     def __init__(self, gk, board):
         self.gk, self.board, self.state, self.posts, self.fail = gk, board, {}, [], None
         self.changes = []
+        self.runs = []  # check runs on main, newest first
 
     def send(self, method, **payload):
         if self.fail:
             raise self.fail
         self.posts.append((method, payload.get("thread_ts"), payload["text"]))
         return f"ts{len(self.posts)}"
+
+    def change(self, *args):
+        self.changes.append(args)
 
     def run(self, *prs):
         """Returns posts other than the start notice. Board changes are recorded, not applied."""
@@ -79,8 +83,8 @@ class World:
 
         state = copy.deepcopy(self.state)
         ax = self.gk.load_plugin()
-        change = lambda *args: self.changes.append(args)
-        self.gk.Gatekeeper(state, save, self.send, ax, change).run(self.board, list(prs))
+        keeper = self.gk.Gatekeeper(state, save, self.send, ax, self.change)
+        keeper.run(self.board, list(prs), self.runs)
         return [text for _, _, text in self.posts if not text.startswith("Started.")]
 
     @property
@@ -328,8 +332,38 @@ def test_dry_run_changes_nothing(gk, board, monkeypatch, capsys):
     monkeypatch.setattr(plugin, "load_prs", list)
     monkeypatch.setattr(gk, "load_plugin", lambda: plugin)
     monkeypatch.setattr(gk, "load_board", lambda: board)
+    monkeypatch.setattr(gk, "load_runs", list)
     monkeypatch.setattr(gk, "kanban", None)
     monkeypatch.setattr(gk, "slack", None)
     gk.dry_run()
     assert f"[kanban assign] {A} axis" in capsys.readouterr().out
     assert not gk.STATE.exists()
+
+
+def check_run(conclusion, status="completed", name="ci"):
+    return {"workflowName": name, "status": status, "conclusion": conclusion, "url": "https://x/r"}
+
+
+def test_failing_check_on_main_is_flagged_once_and_again_after_a_fix(world):
+    world.run()
+    world.runs = [check_run("failure"), check_run("success")]
+    assert "`ci` check is failing on main" in world.run()[0]
+    assert world.run() == []
+    world.runs.insert(0, check_run("success"))
+    assert world.run() == []
+    world.runs.insert(0, check_run("failure"))
+    assert len(world.run()) == 1
+
+
+def test_unfinished_and_cancelled_runs_do_not_hide_a_failure(world):
+    world.run()
+    world.runs = [check_run("", "in_progress"), check_run("cancelled"), check_run("failure")]
+    assert len(world.run()) == 1
+
+
+def test_each_workflow_is_judged_on_its_own(world):
+    world.run()
+    world.runs = [check_run("success"), check_run("failure", name="audit"), check_run("failure")]
+    posts = world.run()
+    assert len(posts) == 1
+    assert "`audit`" in posts[0]

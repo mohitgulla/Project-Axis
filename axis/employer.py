@@ -54,66 +54,15 @@ _TERM = re.compile(r"(long|short)( \(inferred\))?")
 CENT = Decimal("0.01")
 HALF_CENT = Decimal("0.005")  # the rounding in a price per share
 
-_ROW = """id INTEGER PRIMARY KEY,
-        file_id INTEGER NOT NULL REFERENCES employer_file (id),
-        row_number INTEGER NOT NULL,
-        ticker TEXT NOT NULL,
-        label TEXT NOT NULL CHECK (label IN ('actual', 'estimate')),
-        status TEXT NOT NULL,
-        source TEXT NOT NULL,"""
-
 # Parents first. Rows are written in this order and cleared in the reverse order.
-SCHEMA = {
-    "employer_file": """
-        id INTEGER PRIMARY KEY,
-        sha256 TEXT NOT NULL,
-        path TEXT NOT NULL UNIQUE""",
-    "employer_release": f"""{_ROW}
-        vest_date TEXT NOT NULL,
-        settlement_date TEXT,
-        shares_released TEXT NOT NULL,
-        shares_for_tax TEXT NOT NULL,
-        shares_kept TEXT NOT NULL,
-        basis_per_share TEXT NOT NULL,
-        tax_sale_price TEXT,
-        tax_sale_proceeds TEXT NOT NULL,
-        tax_sale_basis TEXT NOT NULL,
-        tax_sale_gain TEXT NOT NULL""",
-    "employer_lot": f"""{_ROW}
-        as_of TEXT NOT NULL,
-        vest_date TEXT NOT NULL,
-        lot TEXT NOT NULL,
-        term TEXT NOT NULL,
-        shares TEXT NOT NULL,
-        basis_per_share TEXT,
-        basis TEXT,
-        plan_wash_adjustment TEXT,
-        plan_adjusted_basis TEXT NOT NULL,
-        plan_adjusted_date TEXT""",
-    "employer_sale": f"""{_ROW}
-        trade_date TEXT NOT NULL,
-        settlement_date TEXT,
-        shares TEXT NOT NULL,
-        price TEXT,
-        proceeds TEXT NOT NULL,
-        plan_basis TEXT NOT NULL,
-        plan_gain TEXT NOT NULL,
-        term TEXT NOT NULL,
-        term_inferred INTEGER NOT NULL""",
-    "employer_next_vest": f"""{_ROW}
-        vest_date TEXT NOT NULL""",
-    "employer_vest": """
-        id INTEGER PRIMARY KEY,
-        ticker TEXT NOT NULL,
-        vest_date TEXT NOT NULL,
-        basis_per_share TEXT,
-        shares_released TEXT,
-        shares_for_tax TEXT,
-        shares_kept TEXT,
-        shares_held TEXT,
-        label TEXT NOT NULL CHECK (label IN ('actual', 'estimate')),
-        UNIQUE (ticker, vest_date)""",
-}
+EMPLOYER_TABLES = (
+    "employer_file",
+    "employer_release",
+    "employer_lot",
+    "employer_sale",
+    "employer_next_vest",
+    "employer_vest",
+)
 
 
 @dataclass(frozen=True)
@@ -396,7 +345,7 @@ def _vests(tables: dict[str, list[dict]], prices: dict[tuple[str, str], Decimal]
 
 def build_tables(files: list[PlanFile]) -> dict[str, list[dict]]:
     """Turn the files into table rows, all checked."""
-    tables: dict[str, list[dict]] = {table: [] for table in SCHEMA}
+    tables: dict[str, list[dict]] = {table: [] for table in EMPLOYER_TABLES}
     for file_id, file in enumerate(files, 1):
         tables["employer_file"].append({"sha256": file.sha256, "path": file.path})
         table, parse = TABLES[file.kind]
@@ -424,8 +373,7 @@ def _write(conn: sqlite3.Connection, tables: dict[str, list[dict]]) -> None:
     """Replace the tables, but leave the database untouched when nothing changed."""
     new = {}
     same = True
-    for table, columns in SCHEMA.items():
-        conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({columns}) STRICT")
+    for table in EMPLOYER_TABLES:
         new[table] = [
             (number, *(_text(v) if isinstance(v, Decimal) else v for v in row.values()))
             for number, row in enumerate(tables[table], 1)
@@ -433,7 +381,7 @@ def _write(conn: sqlite3.Connection, tables: dict[str, list[dict]]) -> None:
         same &= conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == new[table]
     if same:
         return
-    for table in reversed(SCHEMA):
+    for table in reversed(EMPLOYER_TABLES):
         conn.execute(f"DELETE FROM {table}")
     for table, rows in new.items():
         if rows:

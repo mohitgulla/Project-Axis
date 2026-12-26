@@ -6,7 +6,8 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["hypothesis>=6.100", "pytest>=8", "pytest-cov>=7", "ruff>=0.6"]
+audit = ["pip-audit>=2.7"]
 
 [build-system]
 requires = ["hatchling"]
@@ -20,3 +21,20 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "TC"]
+ignore = ["SIM105"] # try/except/pass is fine
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["axis.robinhood_login.Endpoints"]
+
+# Tax code needs every branch tested. Everything in axis/tax is covered by this automatically.
+[tool.coverage.run]
+branch = true
+source = ["axis"]
+
+[tool.coverage.report]
+include = ["axis/tax/*", "axis/db.py", "axis/events.py", "axis/migrations.py"]
+fail_under = 100
+show_missing = true

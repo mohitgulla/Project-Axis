@@ -1,4 +1,4 @@
-.PHONY: setup check check-python check-web web
+.PHONY: setup check check-python check-web web audit
 setup: web/node_modules
 	git config core.hooksPath .githooks
 	uv sync
@@ -10,7 +10,12 @@ check: check-python check-web
 check-python:
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run pytest -q
+	uv run pytest -q --cov
+
+# Known vulnerabilities in the dependencies. Weekly in CI, and when the dependencies change.
+audit:
+	uv run --locked --group audit pip-audit --skip-editable
+	cd web && npm audit --audit-level=high
 
 # Lint, unit tests, then browser tests against the built app and made-up data.
 check-web: web

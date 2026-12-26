@@ -6,6 +6,7 @@ This repo holds code, rules and made-up test data only. Personal files live outs
 
     make setup    # turns on the pre-commit check and installs dependencies (needs uv and Node)
     make check    # lint, tests, browser tests and the private-data check
+    make audit    # known vulnerabilities in the dependencies
 
 Open Axis Tower, the web app, at http://127.0.0.1:4190. It shows made-up data for now:
 

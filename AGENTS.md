@@ -20,8 +20,14 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 
 ## Tax figures
 - Code calculates every figure; a model never does. Use `Decimal` and New York dates.
+- Put tax calculations in `axis/tax/`. `make check` requires a test for every branch there. Add randomized tests (`hypothesis`) for rules that must always hold.
+- Only the modules listed in `tests/test_boundaries.py` may use the network or the clock. Calculations take dates as inputs.
 - Label estimates as estimates. Show judgement calls both ways and leave the decision to the tax preparer.
 - Name the cause of every difference between sources, or list it as open.
+
+## Database
+- Change a table by adding a step to `axis/migrations.py`. Never edit a merged step.
+- Imports must be safe to run again.
 
 ## Workflow
 - One card, one branch, one PR. Start from the latest `main`, after the PRs the card depends on have merged.

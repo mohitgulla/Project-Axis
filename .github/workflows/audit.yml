@@ -1,0 +1,25 @@
+name: audit
+# Its own workflow, so a new advisory does not block PRs that leave the dependencies alone.
+on:
+  schedule:
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      [pyproject.toml, uv.lock, web/package.json, web/package-lock.json, .github/workflows/audit.yml]
+  pull_request:
+    paths:
+      [pyproject.toml, uv.lock, web/package.json, web/package-lock.json, .github/workflows/audit.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: make audit
