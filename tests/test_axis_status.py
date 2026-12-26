@@ -22,10 +22,17 @@ def plugin():
 
 
 def card(id_, title, status="ready", tenant=None):
-    return {"id": id_, "title": title, "status": status, "tenant": tenant, "body": "Body."}
+    return {
+        "id": id_,
+        "title": title,
+        "status": status,
+        "tenant": tenant,
+        "body": "Body.",
+        "completed_at": 1 if status == "done" else None,
+    }
 
 
-A, B, C, D, E, F, G = (f"t_{n * 8}" for n in "abcdef0")
+A, B, C, D, E, F, G, H, J = (f"t_{n * 8}" for n in "abcdef012")
 
 
 @pytest.fixture
@@ -37,10 +44,12 @@ def board():
             card(C, "Step 2.2 · Crypto", "todo"),
             card(D, "Step 2.3 · Client", "blocked"),
             card(E, "Step 2 · Import", "todo"),
-            card(F, "Backup drive", "blocked", "owner"),
+            card(F, "Backup drive", "ready", "owner"),
             card(G, "File the return", "blocked", "owner"),
+            card(H, "Tax 2030 #1 · Lot decision", "ready", "owner"),
+            card(J, "Tax 2030 #2 · Option roll", "blocked", "owner"),
         ],
-        "needs": {B: [A], C: [B], E: [B, C, D], G: [E]},
+        "needs": {B: [A], C: [B, F], E: [B, C, D], G: [E]},
         "notes": {D: "Needs a login check"},
     }
 
@@ -67,15 +76,45 @@ def part(text, title):
     return text.split(f"**{title}**\n")[1].split("\n\n")[0]
 
 
-def test_summary_sorts_cards_and_items(plugin, board):
+def test_every_row_is_a_ticket(plugin, board):
     text = plugin.render(board, [], ITEMS)
-    assert "█░ 1 of 2 steps done, 1 of 4 cards done" in text
-    assert part(text, "Next") == "• Step 2.1 · Trades"
-    assert "Needs a login check" in part(text, "Blocked")
-    assert part(text, "Project tasks for you") == "• Backup drive"
-    assert part(text, "Tax items for you to settle") == "• 2030 #1 ABC lot: owner by 2030-12-31"
-    assert "XYZ roll" in part(text, "Tax items waiting on something else")
-    assert "Crypto" not in text
+    assert "██░░░░░░░░ 1/4 build cards done (25%) · 1 blocked · 1 ready · 1 waiting" in text
+    assert "Other tickets: 2 for you · 2 waiting" in text
+    assert part(text, "⏭️ Up next") == f"• `{B}` Step 2.1 · Trades"
+    assert part(text, "⛔ Build blocked").endswith("Client\n    ↳ Needs a login check")
+    assert part(text, "🙋 Tickets for you").splitlines() == [
+        f"• `{F}` Backup drive",
+        "    ↳ holds up Step 2.2",
+        f"• `{H}` Tax 2030 #1 · ABC lot",
+        "    ↳ owner by 2030-12-31",
+    ]
+    waiting = part(text, "⏳ Tickets waiting on someone or something else")
+    assert waiting.splitlines() == [
+        f"• `{G}` File the return",
+        "    ↳ needs Step 2",
+        f"• `{J}` Tax 2030 #2 · XYZ roll",
+        "    ↳ waits for tax preparer",
+    ]
+    assert "Step 1 · Repo — " in part(text, "✅ Recently done")
+    assert "disagree" not in text
+
+
+def test_board_and_vault_must_agree(plugin, board):
+    text = plugin.render(board, [], [ITEMS[0], {**ITEMS[1], "id": "3"}])
+    assert part(text, "⚠️ Board and vault disagree").splitlines() == [
+        "• Tax 2030 #3 is open in the vault but has no open ticket",
+        f"• `{J}` Tax 2030 #2 is settled in the vault; close the ticket",
+    ]
+
+
+def test_titles_link_to_the_card_thread(plugin, board, tmp_path, monkeypatch):
+    state = tmp_path / "state.json"
+    monkeypatch.setattr(plugin, "THREADS", state)
+    assert plugin.load_threads() == {}
+    state.write_text(json.dumps({"threads": {B: "12.34", C: "sending"}}))
+    assert plugin.load_threads() == {B: "12.34"}
+    text = plugin.render({**board, "threads": plugin.load_threads()}, [], ITEMS)
+    assert "/p1234)" in part(text, "⏭️ Up next")
 
 
 def test_all_lists_cards_under_their_step(plugin, board):
@@ -83,29 +122,34 @@ def test_all_lists_cards_under_their_step(plugin, board):
     text = plugin.render(board, prs, ITEMS, show_all=True)
     assert part(text, "Step 1 · Repo · [PR #5](https://x/5) merged") == "• done"
     assert part(text, "Step 2 · Import").splitlines() == [
-        "• Step 2.1 · Trades · [PR #8](https://x/8) open · ready",
-        "• Step 2.2 · Crypto · needs Step 2.1",
-        "• Step 2.3 · Client · blocked",
+        f"• `{B}` Step 2.1 · Trades · [PR #8](https://x/8) open · ready",
+        f"• `{C}` Step 2.2 · Crypto · needs Step 2.1, Backup drive",
+        f"• `{D}` Step 2.3 · Client · blocked",
     ]
 
 
 @pytest.mark.parametrize("link", [{"branch": f"feat/{B}-trades"}, {"body": f"Card: `{B}`"}])
-def test_card_with_open_pr_is_in_progress(plugin, board, link):
+def test_card_with_open_pr_is_in_review(plugin, board, link):
     text = plugin.render(board, [pull(7, **link)], ITEMS)
-    assert "[PR #7](https://x/7) open" in part(text, "In progress")
-    assert part(text, "PRs for you to review").endswith("Change 7: Step 2.1")
-    assert "**Next**" not in text
+    assert part(text, "👀 Awaiting your review") == "• [PR #7](https://x/7) Step 2.1 · Trades"
+    assert "Up next" not in text
+
+
+def test_card_with_draft_pr_is_in_progress(plugin, board):
+    text = plugin.render(board, [{**pull(7, body=f"Card: {B}"), "isDraft": True}], ITEMS)
+    assert "[PR #7](https://x/7) open" in part(text, "🟢 In progress")
+    assert "Awaiting" not in text
 
 
 def test_merged_pr_does_not_make_a_card_active(plugin, board):
     text = plugin.render(board, [pull(7, "MERGED", f"feat/{B}")], ITEMS)
     assert "In progress" not in text
-    assert "PRs for you" not in text
+    assert "Awaiting" not in text
 
 
 def test_only_the_card_line_links_a_pr(plugin, board):
     text = plugin.render(board, [pull(7, body=f"Follows {B}.")], ITEMS)
-    assert part(text, "PRs for you to review").endswith("Change 7: no card")
+    assert part(text, "👀 Awaiting your review").endswith("Change 7 (no card)")
 
 
 def test_failed_sources_are_named(plugin, board):
