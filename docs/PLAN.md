@@ -112,7 +112,7 @@ Steps 8 to 12 each start only after the owner approves that tab's plan on its ca
 2. 2027 quarterly and monthly targets.
 3. Any other brokerage or spouse accounts?
 4. The remaining questions on each tab's card (steps 8 to 12).
-5. Connecting Copilot Money through Claude Code (step 13).
+5. Whether AwardWallet supplies points balances (step 11).
 
 ## 11. Axis Tower
 A view-only web app, added to the iPhone Home Screen from Safari.
@@ -132,4 +132,6 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 
 - Grades follow written rules in code, so the same trade always gets the same grade. The owner agrees the rules first.
 - Robinhood data comes from the Axis client. Other accounts come from Copilot Money if the automatic feed works, otherwise from exported files. Count each account once.
+- Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
+- The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
