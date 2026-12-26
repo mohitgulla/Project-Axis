@@ -6,6 +6,7 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 - Show tax lots, realized gains and losses, wash sales, dividends and interest across all tracked accounts.
 - Prepare the 2026 return: import the official 1099 into TurboTax, then check it against Axis.
 - In 2027, use the capital loss carryover against gains, with quarterly and monthly targets the owner sets.
+- Show net worth, investments, taxes and card rewards in one phone app, Axis Tower (section 11).
 
 ## 2. Setup
 - Separate from Project Arc: its own repo, database and Robinhood client. Same Mac mini, Hermes and Slack.
@@ -92,13 +93,45 @@ Safeguards:
 2. [ ] Import CSVs, MCP history, crypto and employer stock into a local database.
 3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle `tax/2026/open_items.csv` in the vault.
 4. [ ] Read-only Robinhood client and daily sync, compared with the CSV-built lots.
-5. [ ] Tailscale web page for the Home Screen: carryover used and remaining, against targets.
+5. [ ] Axis Tower app shell: five tabs with made-up data, then opened on the phone over Tailscale. Built early, alongside steps 2 to 4.
 6. [ ] Don't-buy list for the owner.
 7. [ ] Check against the 1099s, then TurboTax.
+8. [ ] Net Worth tab.
+9. [ ] Investments tab.
+10. [ ] Taxes tab, including carryover used and remaining against targets. First tab to get real data.
+11. [ ] Credit Cards tab.
+12. [ ] Ops tab.
+13. [ ] Automatic feed from Copilot Money, for steps 8, 9 and 11.
 
-**Done when** the 2026 total reconciles to the broker's raw total with every difference named, and later to the 1099s.
+Steps 8 to 12 each start only after the owner approves that tab's plan on its card.
+
+**The tax module is done when** the 2026 total reconciles to the broker's raw total with every difference named, and later to the 1099s.
 
 ## 10. Open decisions
 1. Which `judgement` matches count as wash sales: option rolls to a different strike or expiry, and similar index funds. For the tax preparer.
 2. 2027 quarterly and monthly targets.
 3. Any other brokerage or spouse accounts?
+4. The remaining questions on each tab's card (steps 8 to 12).
+5. Whether AwardWallet supplies points balances (step 11).
+
+## 11. Axis Tower
+A view-only web app, added to the iPhone Home Screen from Safari.
+
+- **Look:** the same theme, components and density as Arc Tower, designed for the phone first. The code is copied once; after that the two are separate.
+- **Access:** Tailscale only, never the local network or the public internet.
+- **Figures:** the app does no math. It shows what Axis code calculated, with the data date, an estimate label where needed and a clear mark on old data. Accounts show the last four digits only.
+- **Made-up data** carries a visible label. Real data stays in the vault and is read when a page opens.
+
+| Tab | What the owner asked for |
+|---|---|
+| Net Worth | All accounts and assets, without unvested shares. A separate projection may use unvested shares, salary and expenses. |
+| Investments | Every investment by category, combined and per account. A grade for open and closed investments, and what went well or not. |
+| Taxes | Capital gains and the full tax estimate. |
+| Credit Cards | All points and rewards. Paying on time is not the focus. |
+| Ops | Data health, tracked accounts, settings and reference information. |
+
+- Grades follow written rules in code, so the same trade always gets the same grade. The owner agrees the rules first.
+- Robinhood data comes from the Axis client. Other accounts come from Copilot Money if the automatic feed works, otherwise from exported files. Count each account once.
+- Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
+- The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. The owner updates payslip figures each quarter, and after a vest or bonus.
+- Copilot does not list points or rewards, so those need another source.
