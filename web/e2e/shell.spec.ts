@@ -123,23 +123,16 @@ test("old data is marked", async ({ page }) => {
   await expect(page.locator('[data-freshness="stale"]')).toHaveText("stale · 6d ago");
 });
 
-test("Home Screen: name, icon, full screen and safe areas", async ({ page, request }) => {
+test("Home Screen: name, icon, header at the top and safe areas", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const meta = (name: string) => page.locator(`meta[name="${name}"]`);
-  await expect(meta("apple-mobile-web-app-title")).toHaveAttribute("content", "Axis Tower");
-  await expect(meta("apple-mobile-web-app-capable")).toHaveAttribute("content", "yes");
-  await expect(meta("viewport")).toHaveAttribute("content", /viewport-fit=cover/);
+  await expect(page).toHaveTitle("Axis Tower");
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/);
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/apple-touch-icon.png");
-  const manifest = await (await request.get("/manifest.webmanifest")).json();
-  expect(manifest).toMatchObject({ name: "Axis Tower", display: "standalone", start_url: "/" });
-  for (const icon of manifest.icons) {
-    const res = await request.get(icon.src);
-    expect(res.headers()["content-type"]).toBe(icon.type);
-  }
+  expect((await request.get("/apple-touch-icon.png")).headers()["content-type"]).toBe("image/png");
 
-  // iOS blurs the top of the page if this tag is set, or if the top edge has no solid header.
-  await expect(meta("apple-mobile-web-app-status-bar-style")).toHaveCount(0);
+  // Same head as Arc Tower, whose header iOS leaves sharp: no app settings.
+  await expect(page.locator('link[rel="manifest"], meta[name="theme-color"], meta[name*="web-app"]')).toHaveCount(0);
   await expect(page.getByTestId("tab-net-worth")).toBeVisible();
   const top = await page.evaluate(() => {
     const header = document.elementFromPoint(innerWidth / 2, 4)?.closest("header");
@@ -151,14 +144,12 @@ test("Home Screen: name, icon, full screen and safe areas", async ({ page, reque
   expect(top).toEqual({ position: "sticky", color: expect.stringMatching(/^rgb\(/), filter: "none", y: 0, width: 390, tall: true });
 
   // Chromium has no notch, so set the space an iPhone reports.
-  await expect(page.getByTestId("tab-net-worth")).toBeVisible();
   await page.evaluate(() => {
-    document.documentElement.style.setProperty("--safe-t", "47px");
     document.documentElement.style.setProperty("--safe-b", "34px");
     window.scrollTo(0, 200);
   });
   const header = await page.locator("header").first().boundingBox();
-  expect(header!.y).toBe(47);
+  expect(header!.y).toBe(0);
   const link = await page.getByRole("link", { name: "Ops" }).boundingBox();
   expect(link!.y + link!.height).toBeLessThanOrEqual(844 - 34);
 });

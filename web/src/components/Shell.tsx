@@ -145,12 +145,11 @@ export function Shell() {
   useEffect(() => window.scrollTo(0, 0), [pathname]);
 
   return (
-    <div className="min-h-dvh bg-page pt-[var(--safe-t)]" data-layout={layout}>
-      <div className="axis-statusbar" />
+    <div className="min-h-screen bg-page" data-layout={layout}>
       {layout === "desktop" && <Sidebar />}
       {layout === "tablet" && <IconRail />}
       <div className={offset}>
-        <header className="sticky top-[var(--safe-t)] z-10 flex h-header-h items-center gap-3 border-b border-line bg-header px-4 tablet:px-6">
+        <header className="sticky top-0 z-10 flex h-header-h items-center gap-3 border-b border-line bg-header px-4 tablet:px-6">
           <h1 className="min-w-0 truncate text-title font-semibold text-title">{current?.label ?? "Axis Tower"}</h1>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {current && <DataLabel tab={current.tab} />}

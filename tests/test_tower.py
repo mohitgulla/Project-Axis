@@ -22,7 +22,6 @@ def ask(tmp_path, monkeypatch):
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<title>Axis Tower</title>")
     (dist / "assets" / "app-1a2b.js").write_text("1")
-    (dist / "manifest.webmanifest").write_text("{}")
     (tmp_path / "secret.txt").write_text("outside")
     server = tower.make_server(0, dist)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -91,8 +90,6 @@ def test_pages_and_files(ask):
     response, _ = ask("/assets/app-1a2b.js")
     assert response.getheader("Content-Type") == "text/javascript"
     assert "immutable" in response.getheader("Cache-Control")
-    response, _ = ask("/manifest.webmanifest")
-    assert response.getheader("Content-Type") == "application/manifest+json"
 
 
 @pytest.mark.parametrize("path", ["/../secret.txt", "/%2e%2e/secret.txt", "/a%00.txt", "/no.js"])

@@ -49,7 +49,7 @@ A 260 px sidebar with the five tabs. Cards sit in two columns with a 40 px gap; 
 - **Phone (up to 768 px):** a 56 px bottom bar with the five tabs, and one column of cards.
 - **Tablet:** a 56 px rail of icons, and one column of cards.
 - Touch targets are at least 44 px. The page never scrolls sideways; a wide control scrolls inside its own box.
-- **Home Screen:** the app opens full screen with its own icon and name, below the status bar. iOS blurs the top of the page unless a solid, full-width, fixed or sticky header sits at the top edge, so keep the header that way and never set `black-translucent`. iOS reads these settings when the icon is added, so add it again after changing them. `--safe-t`, `--safe-r`, `--safe-b` and `--safe-l` keep content clear of the status bar, notch and home bar. Use them for anything fixed to an edge.
+- **Home Screen:** the app opens full screen with its own icon and name, below the status bar. The page head and header match Arc Tower: no manifest, no theme color and no web-app tags, and a solid, full-width sticky header at the top edge. iOS blurred the header when Axis had those settings. iOS reads them when the icon is added, so add it again after changing them. `--safe-t`, `--safe-r`, `--safe-b` and `--safe-l` keep content clear of the status bar, notch and home bar. Use them for anything fixed to an edge.
 
 ## 7. Data and age
 - One GET per tab from `axis/tower.py`. Every answer has `sample`, `as_of` and `cadence_s`. Amounts and shares are strings, so no digit is lost.
