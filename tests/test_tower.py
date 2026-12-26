@@ -142,8 +142,12 @@ def fake_cli(monkeypatch, output, code=0):
     monkeypatch.setattr(tower.subprocess, "run", lambda *args, **kwargs: result)
 
 
-def test_finds_the_tailscale_address(monkeypatch):
-    fake_cli(monkeypatch, "100.64.0.9\n")
+def test_finds_the_tailscale_address(monkeypatch, tmp_path):
+    """The fake acts like the Mac app, which prints an address only when told to be a CLI."""
+    cli = tmp_path / "tailscale"
+    cli.write_text('#!/bin/sh\n[ "$TAILSCALE_BE_CLI" = 1 ] && echo 100.64.0.9\n')
+    cli.chmod(0o755)
+    monkeypatch.setattr(tower.shutil, "which", lambda name: str(cli))
     assert tower.tailscale_address() == "100.64.0.9"
 
 

@@ -12,6 +12,7 @@ import argparse
 import ipaddress
 import json
 import mimetypes
+import os
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,13 @@ def tailscale_address() -> str:
     cli = shutil.which("tailscale") or TAILSCALE_APP
     try:
         result = subprocess.run(
-            [cli, "ip", "-4"], check=False, capture_output=True, text=True, timeout=10
+            [cli, "ip", "-4"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            # Without this the Mac app tries to open its window when a service calls it.
+            env={**os.environ, "TAILSCALE_BE_CLI": "1"},
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise AddressError("Tailscale did not answer") from error
