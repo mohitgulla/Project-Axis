@@ -7,4 +7,8 @@ This repo holds code, rules and made-up test data only. Personal files live outs
     make setup    # turns on the pre-commit check and installs dependencies
     make check    # lint, tests and the private-data check
 
+Load the Robinhood activity CSVs into the vault database. It is safe to run again, and prints counts and dates only:
+
+    AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.activity
+
 Plan: `docs/PLAN.md`. Rules for agents: `AGENTS.md`.
