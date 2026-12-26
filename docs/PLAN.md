@@ -10,6 +10,7 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 ## 2. Setup
 - Separate from Project Arc: its own repo, database and Robinhood client. Same Mac mini, Hermes and Slack.
 - Slack: private `#project-axis`; later personas use `#axis-<name>`. Hermes profile: `axis`; personas `axis-<name>`.
+- Status: `!axis` in Slack, fed by the `project-axis` board. See `docs/STATUS_COMMAND.md`.
 - Tax is the first module.
 - Principles: deterministic math, local data, tests. No model calculates a tax figure.
 

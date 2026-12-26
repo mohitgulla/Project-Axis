@@ -21,3 +21,4 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 
 ## Workflow
 - `make check` must pass. Work on a branch and open a PR; the owner approves merges.
+- Track steps on the `project-axis` board, which feeds `!axis`. Rules: `docs/STATUS_COMMAND.md`.
