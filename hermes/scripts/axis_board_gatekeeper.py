@@ -2,9 +2,10 @@
 
 - Opens one Slack thread per build card, once the card is ready or has an open PR.
 - Posts in that thread when a PR opens, merges or closes, and marks the thread when the card is done.
-- Flags broken board rules in the channel, once each.
+- Starts the next build card, one at a time, and closes it once the owner has merged its PR.
+- Flags broken board rules and stuck cards in the channel, once each.
 
-It never changes the board or GitHub. `--dry-run` prints the posts and sends and saves nothing.
+It never merges a PR. `--dry-run` prints what it would do and sends, changes and saves nothing.
 Rules and install steps: docs/STATUS_COMMAND.md.
 """
 
@@ -14,7 +15,9 @@ import fcntl
 import importlib.util
 import json
 import os
+import re
 import sqlite3
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -29,6 +32,18 @@ STATE = Path(__file__).resolve().parent / "state/axis_board_gatekeeper.json"
 STARTED = ("ready", "running", "review")
 ALERT_AFTER = 5  # failed runs in a row before the channel hears about it
 SENDING = "sending"
+WORKER = "axis"  # Hermes starts an agent on a ready card once this profile is its assignee
+BY_HAND = re.compile(r"^Start: by hand\b", re.IGNORECASE | re.MULTILINE)
+INSTRUCTIONS = """How to work on this card. These rules replace the general advice on finishing a card.
+- Work in a fresh clone inside your workspace: `gh repo clone mohitgulla/Project-Axis`, then \
+`git config core.hooksPath .githooks`. Do not work in ~/GitHub/Project-Axis.
+- Follow AGENTS.md and docs/PLAN.md. `uv` is in ~/.hermes/tools/uv-*/.
+- Use branch `feat/{id}-<name>`. Open one PR that ends with `Card: {id}`. Never merge it.
+- When the PR is open and its checks pass, call `kanban_block` with the reason \
+"waiting for the owner to merge PR <number>". Do not call `kanban_complete` or \
+`kanban_request_review`: the card closes by itself after the merge.
+- If you need a decision or an action from the owner, call `kanban_block` with the question.
+- Never put figures, tickers or account numbers in a comment, a reason or the PR."""
 
 
 class NotSent(RuntimeError):
@@ -47,15 +62,25 @@ def load_board() -> dict:
     conn.row_factory = sqlite3.Row
     try:
         cards = conn.execute(
-            "SELECT id, title, status, tenant, assignee FROM tasks "
+            "SELECT id, title, body, status, tenant, assignee, last_failure_error AS error "
+            "FROM tasks "
             "WHERE status != 'archived' ORDER BY priority DESC, title"
         ).fetchall()
         needs: dict[str, list[str]] = {}
         for row in conn.execute("SELECT parent_id, child_id FROM task_links"):
             needs.setdefault(row["child_id"], []).append(row["parent_id"])
+        notes = dict(conn.execute("SELECT task_id, body FROM task_comments ORDER BY id").fetchall())
     finally:
         conn.close()
-    return {"cards": [dict(c) for c in cards], "needs": needs}
+    return {"cards": [dict(c) for c in cards], "needs": needs, "notes": notes}
+
+
+def kanban(*args: str) -> None:
+    """Change the board through the Hermes CLI."""
+    command = ["hermes", "kanban", "--board", "project-axis", *args]
+    done = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        raise RuntimeError(f"kanban {args[0]} {args[1]}: {done.stderr.strip()[:200]}")
 
 
 def slack(method: str, **payload) -> str:
@@ -90,16 +115,73 @@ def pr_link(pr: dict) -> str:
     return f"<{pr['url']}|PR #{pr['number']}>"
 
 
+def prs_of(card: dict, prs: list[dict], ax, state: str) -> list[dict]:
+    return [p for p in prs if p["state"] == state and card["id"] in ax._card_ids(p)]
+
+
+def is_automatic(card: dict, board: dict, ax) -> bool:
+    """A build card the gatekeeper may start: not a ticket, a step or marked `Start: by hand`."""
+    return (
+        card["tenant"] != ax.OWNER
+        and bool(ax._step(card))
+        and not ax._children(card, board)
+        and not BY_HAND.search(card["body"] or "")
+    )
+
+
+def is_merged(card: dict, prs: list[dict], ax) -> bool:
+    return bool(prs_of(card, prs, ax, "MERGED")) and not prs_of(card, prs, ax, "OPEN")
+
+
+def next_card(board: dict, prs: list[dict], ax) -> dict | None:
+    """The card to start now, or None.
+
+    A started card keeps its assignee, so it holds the queue until it is done and its PR is
+    merged. A worker that marks its own card done does not get past the owner's approval.
+    """
+    for card in board["cards"]:
+        if card["status"] == "running" and card["tenant"] != ax.OWNER:
+            return None
+        if card["assignee"] and not (card["status"] == "done" and is_merged(card, prs, ax)):
+            return None
+    by_id = {c["id"]: c for c in board["cards"]}
+    for card in board["cards"]:
+        needs = [by_id[i] for i in board["needs"].get(card["id"], []) if i in by_id]
+        if (
+            card["status"] == "ready"
+            and is_automatic(card, board, ax)
+            and not any(prs_of(card, prs, ax, state) for state in ("OPEN", "MERGED"))
+            and all(n["status"] == "done" and not prs_of(n, prs, ax, "OPEN") for n in needs)
+        ):
+            return card
+    return None
+
+
 def find_problems(board: dict, prs: list[dict], ax) -> dict[str, str]:
     """Broken board rules, as {key: message}."""
     problems = {}
     by_id = {c["id"]: c for c in board["cards"]}
     for card in board["cards"]:
-        if card["assignee"] and card["status"] != "done":
-            problems[f"assignee:{card['id']}"] = (
-                f"`{card['id']}` {escape(card['title'])} has an assignee, so Hermes can start an "
-                "agent on it. Axis cards stay unassigned."
+        if not card["assignee"]:
+            continue
+        id_, name = card["id"], f"`{card['id']}` {escape(card['title'])}"
+        if card["status"] != "done" and not is_automatic(card, board, ax):
+            problems[f"assignee:{id_}"] = (
+                f"{name} has an assignee, so Hermes can start an agent on it. "
+                "It is not a card that starts on its own."
             )
+        elif card["status"] == "done" and not any(
+            prs_of(card, prs, ax, state) for state in ("OPEN", "MERGED")
+        ):
+            problems[f"no-merge:{id_}"] = (
+                f"{name} is marked done without a merged PR, so no new card starts. "
+                "Reopen it, or remove its assignee to accept it."
+            )
+        elif card["status"] in ("blocked", "triage") and not any(
+            prs_of(card, prs, ax, state) for state in ("OPEN", "MERGED")
+        ):
+            why = card["error"] or board["notes"].get(id_) or "no reason recorded"
+            problems[f"stuck:{id_}"] = f"{name} stopped and needs you: {escape(why[:500])}"
     for pr in prs:
         if pr["state"] != "OPEN":
             continue
@@ -124,8 +206,9 @@ def find_problems(board: dict, prs: list[dict], ax) -> dict[str, str]:
 
 
 class Gatekeeper:
-    def __init__(self, state: dict, save, send, ax):
+    def __init__(self, state: dict, save, send, ax, change):
         self.state, self.save, self.send, self.ax = state, save, send, ax
+        self.change = change  # runs one `hermes kanban` command
         for name in ("threads", "sent", "flags"):
             state.setdefault(name, {})
 
@@ -149,6 +232,7 @@ class Gatekeeper:
         self.save(self.state)
 
     def run(self, board: dict, prs: list[dict]) -> None:
+        self.finish_merged(board, prs)
         for card in board["cards"]:
             if card["tenant"] != self.ax.OWNER and not self.ax._children(card, board):
                 mine = [p for p in prs if card["id"] in self.ax._card_ids(p)]
@@ -159,6 +243,35 @@ class Gatekeeper:
         for key, text in problems.items():
             self.once("flags", key, "chat.postMessage", text=f":warning: {text}")
         self.save(self.state)
+        if card := next_card(board, prs, self.ax):
+            self.start(card)
+
+    def finish_merged(self, board: dict, prs: list[dict]) -> None:
+        """Close started cards whose PR the owner has merged. A running worker ends first."""
+        for card in board["cards"]:
+            if (
+                card["assignee"]
+                and card["status"] in ("ready", "blocked", "review")
+                and is_automatic(card, board, self.ax)
+                and is_merged(card, prs, self.ax)
+            ):
+                merged = prs_of(card, prs, self.ax, "MERGED")
+                numbers = ", ".join(str(p["number"]) for p in merged)
+                self.change("complete", card["id"], "--summary", f"PR {numbers}: merged")
+                card["status"] = "done"
+
+    def start(self, card: dict) -> None:
+        """Assign the card, which makes Hermes start an agent on it."""
+        id_, told = card["id"], self.state.setdefault("told", [])
+        if id_ not in told:
+            self.change("comment", id_, INSTRUCTIONS.format(id=id_))
+            told.append(id_)
+            self.save(self.state)
+        self.change("assign", id_, WORKER)
+        ts = self.state["threads"].get(id_)
+        if ts not in (None, SENDING):
+            text = "Started. The next card waits until you merge this one's PR."
+            self.once("sent", f"{id_}:started", "chat.postMessage", thread_ts=ts, text=text)
 
     def card(self, card: dict, prs: list[dict]) -> None:
         id_, threads = card["id"], self.state["threads"]
@@ -209,12 +322,12 @@ def save_state(state: dict) -> None:
     os.replace(temp, STATE)
 
 
-def check(state: dict, save, send) -> None:
+def check(state: dict, save, send, change) -> None:
     ax = load_plugin()
     prs = ax.load_prs()
     if prs is None:
         raise RuntimeError("could not read GitHub")
-    Gatekeeper(state, save, send, ax).run(load_board(), prs)
+    Gatekeeper(state, save, send, ax, change).run(load_board(), prs)
 
 
 def dry_run() -> None:
@@ -222,7 +335,10 @@ def dry_run() -> None:
         print(f"[{method}{' in thread' if 'thread_ts' in payload else ''}] {payload['text']}\n")
         return "dry-run"
 
-    check(load_state(), lambda _state: None, show)
+    def show_change(*args: str) -> None:
+        print(f"[kanban {args[0]}] {' '.join(args[1:])}\n")
+
+    check(load_state(), lambda _state: None, show, show_change)
 
 
 def main() -> int:
@@ -235,7 +351,7 @@ def main() -> int:
             return 0
         state = load_state()
         try:
-            check(state, save_state, slack)
+            check(state, save_state, slack, kanban)
         except Exception as exc:  # noqa: BLE001 (any failure is counted, then reported once)
             state["failures"] = state.get("failures", 0) + 1
             save_state(state)
