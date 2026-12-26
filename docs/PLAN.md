@@ -1,37 +1,92 @@
 # Project Axis: plan
 
-This version has no real figures. The full plan is in the private vault.
+This is the plan of record. Changes go through a PR. Real figures, holdings and open tax items live in the private vault, in `$AXIS_DATA_DIR/TAX_2026_NOTES.md`.
 
-## Goal
+## 1. Goal
 - Show tax lots, realized gains and losses, wash sales, dividends and interest across all tracked accounts.
 - Prepare the 2026 return: import the official 1099 into TurboTax, then check it against Axis.
 - In 2027, use the capital loss carryover against gains, with quarterly and monthly targets the owner sets.
 
-## Principles
-- Deterministic math, local data, tests. Structured data only (CSV, JSON, API).
-- Taxable accounts count in the totals. IRA accounts are used for wash-sale matching only.
-- Employer stock sales count in the totals; vests count as acquisitions.
+## 2. Setup
+- Separate from Project Arc: its own repo, database and Robinhood client. Same Mac mini, Hermes and Slack.
+- Slack: private `#project-axis`; later personas use `#axis-<name>`. Hermes profile: `axis`; personas `axis-<name>`.
+- Tax is the first module.
+- Principles: deterministic math, local data, tests. No model calculates a tax figure.
 
-## Data sources
-- Open stock lots and per-trade P&L: Robinhood MCP, checked against lots rebuilt from activity CSVs.
-- Option contracts: MCP option orders. Expiries and assignments: activity CSVs.
-- Short or long term: rebuilt lots, confirmed on the 1099-B.
-- Crypto: MCP only; the activity CSVs hold no crypto rows. Confirmed on the 1099-DA.
-- Dividends and interest: activity CSVs, confirmed on the 1099s.
-- Employer stock: CSVs extracted from the plan reports.
+## 3. Accounts
+- Track four Robinhood accounts: two individual accounts, the Roth IRA and Arc's account.
+- A fifth, managed account closed in 2026. Include it for 2026 history only.
+- Taxable accounts count in the totals. The Roth is used for wash-sale matching only.
+- Employer stock sales count in the totals and the carryover. Vests count as acquisitions.
 
-## Wash-sale rules
-- Match each loss across all accounts, 30 days before and after.
-- A replacement bought in an IRA makes the loss permanently disallowed.
-- Label each match `certain` (same security) or `judgement` (different strike, expiry or similar fund) and show totals both ways.
+## 4. Data sources
 
-## Build order
-1. [x] Private repo, vault checks, commit check, read-only tool list.
+| Need | Main source | Check or fallback |
+|---|---|---|
+| Open stock lots | MCP `get_equity_tax_lots` | lots rebuilt from activity CSVs |
+| Per-trade P&L | MCP `get_pnl_trade_history` | MCP `get_realized_pnl` total, FIFO script |
+| Option contract, strike, expiry | MCP `get_option_orders` | activity CSVs |
+| Option expiries and assignments | activity CSVs | MCP trade history |
+| Short or long term on closes | lots rebuilt from orders and CSVs | 1099-B |
+| Crypto closes | MCP crypto trade history and orders | 1099-DA |
+| Dividends and interest | activity CSVs (CDIV and INT rows) | 1099-DIV, 1099-INT |
+| Wash sales | Axis matching, starting from the vault's list | 1099-B box 1g (same account only) |
+| Employer stock sales and vests | CSVs extracted from the plan reports | 1099-B |
+| 1099s | added to the vault by the owner | none |
+
+- MCP realized P&L is raw. It does not adjust for wash sales.
+- The activity CSVs hold no crypto rows.
+- Report the combined taxable total until per-account differences from share transfers are traced.
+
+## 5. Wash-sale rules
+- Match each loss across all accounts, including the Roth and employer stock vests, 30 days before and after.
+- Stock losses match stock or call purchases of the same ticker.
+- A replacement bought in the Roth makes the loss permanently disallowed.
+- Label each match `certain` (same security) or `judgement` (different strike, expiry or similar fund). Show totals both ways.
+- Leave crypto out of the matching under current rules; confirm at filing time.
+
+## 6. Don't-buy-until list
+- For each loss, list the ticker and the last day of its 30-day window. The current list is in the vault notes.
+- Arc needs this list before its first live order, even if entered by hand. That is a change in Arc and needs its own approval.
+
+## 7. Private files
+The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's Mac user:
+- `library/`: source files. Axis reads `raw/` and never changes it.
+- `db/`: the Axis database, with account numbers cut to the last four digits.
+- `reports/`: generated reports.
+- `probes/`: read-only scripts from the first Robinhood check.
+- `TAX_2026_NOTES.md`: figures, holdings and open tax items.
+
+Rules:
+- Structured data only (CSV, JSON, API). Extract a PDF or image to CSV, check its totals, then remove the original.
+- New files go straight into `library/raw/` by Tailscale or AirDrop, not through Slack.
+- Scripts parse files locally and print masked results.
+- Known limit: anything running as the same Mac user, including Arc's agents, can read the vault.
+
+Safeguards:
+- [x] Code finds the vault through `AXIS_DATA_DIR`, and refuses a folder that is inside a git repo or open to other users.
+- [x] Git ignores personal file types. A pre-commit check blocks them, along with SSNs and full account numbers.
+- [ ] Robinhood login kept in macOS Keychain, or a file only the owner can read.
+- [ ] Encrypted Time Machine backup to an external drive (owner).
+
+## 8. Robinhood safety
+- Axis gets its own client with a fixed list of read tools. Everything else is refused before any network call.
+- Robinhood offers no read-only login, so that list is the only barrier. Tests must cover it.
+- Before the first Axis login, confirm it does not end Arc's session or trip Arc's check for other Robinhood clients.
+- Banking and credit card tools are not on the list.
+
+## 9. Build order
+1. [x] Private repo, vault checks, commit check, read-only tool list, profile and channel routing.
 2. [ ] Import CSVs, MCP history, crypto and employer stock into a local database.
-3. [ ] 2026 report: realized by term, wash sales, carryover range.
-4. [ ] Read-only Robinhood client and daily sync. First confirm its login does not disturb Arc's session.
-5. [ ] Tailscale web page: carryover used and remaining, against targets. Arc Tower links to it.
-6. [ ] Don't-buy-until list for Arc (needs separate approval in Arc).
+3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle the open items in the vault notes.
+4. [ ] Read-only Robinhood client and daily sync, compared with the CSV-built lots.
+5. [ ] Tailscale web page for the Home Screen: carryover used and remaining, against targets. Arc Tower only links to it.
+6. [ ] Don't-buy-until export for Arc.
 7. [ ] Check against the 1099s, then TurboTax.
 
 **Done when** the 2026 total reconciles to the broker's raw total with every difference named, and later to the 1099s.
+
+## 10. Open decisions
+1. Which `judgement` matches count as wash sales: option rolls to a different strike or expiry, and similar index funds. For the tax preparer.
+2. 2027 quarterly and monthly targets.
+3. Any other brokerage or spouse accounts?
