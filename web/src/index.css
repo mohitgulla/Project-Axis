@@ -84,13 +84,13 @@
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
   }
-  /* Home Screen mode draws under the iPhone status bar, whose text is always white there. */
+  /* Fills the space behind the status bar, if the page is ever drawn under it. */
   .axis-statusbar {
     position: fixed;
     inset: 0 0 auto 0;
     z-index: 40;
     height: var(--safe-t);
-    background: var(--statusbar);
+    background: var(--bg-header);
   }
   .axis-touch {
     min-height: 44px;

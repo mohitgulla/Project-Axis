@@ -145,7 +145,7 @@ export function Shell() {
   useEffect(() => window.scrollTo(0, 0), [pathname]);
 
   return (
-    <div className="min-h-screen bg-page pt-[var(--safe-t)]" data-layout={layout}>
+    <div className="min-h-dvh bg-page pt-[var(--safe-t)]" data-layout={layout}>
       <div className="axis-statusbar" />
       {layout === "desktop" && <Sidebar />}
       {layout === "tablet" && <IconRail />}

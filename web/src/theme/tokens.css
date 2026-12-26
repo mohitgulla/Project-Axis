@@ -104,7 +104,6 @@
   --fs-caption: 12px;
   --fs-micro: 11px;
   --card-pad: 24px;
-  --statusbar: #00080f;
   /* Space the iPhone keeps for its status bar, home bar and notch. */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);

@@ -138,6 +138,18 @@ test("Home Screen: name, icon, full screen and safe areas", async ({ page, reque
     expect(res.headers()["content-type"]).toBe(icon.type);
   }
 
+  // iOS blurs the top of the page if this tag is set, or if the top edge has no solid header.
+  await expect(meta("apple-mobile-web-app-status-bar-style")).toHaveCount(0);
+  await expect(page.getByTestId("tab-net-worth")).toBeVisible();
+  const top = await page.evaluate(() => {
+    const header = document.elementFromPoint(innerWidth / 2, 4)?.closest("header");
+    if (!header) return null;
+    const style = getComputedStyle(header);
+    const box = header.getBoundingClientRect();
+    return { position: style.position, color: style.backgroundColor, filter: style.backdropFilter, y: box.y, width: box.width, tall: box.height > 10 };
+  });
+  expect(top).toEqual({ position: "sticky", color: expect.stringMatching(/^rgb\(/), filter: "none", y: 0, width: 390, tall: true });
+
   // Chromium has no notch, so set the space an iPhone reports.
   await expect(page.getByTestId("tab-net-worth")).toBeVisible();
   await page.evaluate(() => {
