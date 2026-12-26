@@ -1,5 +1,6 @@
 import http.client
 import json
+import subprocess
 import threading
 
 import pytest
@@ -104,3 +105,63 @@ def test_nothing_outside_the_built_app_is_served(ask, path):
 @pytest.mark.parametrize("path", ["/api", "/api/", "/api/nope", "/api/taxes/x"])
 def test_unknown_api_paths(ask, path):
     assert ask(path)[0].status == 404
+
+
+@pytest.mark.parametrize(
+    "host", ["0.0.0.0", "", "::", "10.0.0.5", "192.168.1.5", "100.63.255.255", "100.128.0.1", "mac"]
+)
+def test_refuses_to_listen_anywhere_else(host):
+    with pytest.raises(tower.AddressError):
+        tower.make_server(0, host=host)
+
+
+@pytest.mark.parametrize(
+    ("client", "allowed"),
+    [("100.64.0.9", True), ("10.0.0.7", False), ("192.168.1.7", False), ("127.0.0.1", False)],
+)
+def test_only_tailscale_callers_get_through(client, allowed):
+    server = tower.TailscaleServer(("127.0.0.1", 0), tower.Handler, bind_and_activate=False)
+    assert server.verify_request(None, (client, 50000)) is allowed
+    server.server_close()
+
+
+def test_a_dropped_caller_gets_no_answer():
+    server = tower.TailscaleServer(("127.0.0.1", 0), tower.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+    with pytest.raises((http.client.RemoteDisconnected, ConnectionError)):
+        connection.request("GET", "/api/health")
+        connection.getresponse()
+    connection.close()
+    server.shutdown()
+    server.server_close()
+
+
+def fake_cli(monkeypatch, output, code=0):
+    result = subprocess.CompletedProcess([], code, stdout=output, stderr="")
+    monkeypatch.setattr(tower.subprocess, "run", lambda *args, **kwargs: result)
+
+
+def test_finds_the_tailscale_address(monkeypatch):
+    fake_cli(monkeypatch, "100.64.0.9\n")
+    assert tower.tailscale_address() == "100.64.0.9"
+
+
+@pytest.mark.parametrize(("output", "code"), [("", 0), ("192.168.1.5\n", 0), ("100.64.0.9\n", 1)])
+def test_does_not_start_without_a_tailscale_address(monkeypatch, tmp_path, capsys, output, code):
+    (tmp_path / "index.html").write_text("")
+    monkeypatch.setattr(tower, "DIST", tmp_path)
+    monkeypatch.setattr("sys.argv", ["axis.tower", "--tailscale"])
+    monkeypatch.setattr(tower, "make_server", lambda *a, **k: pytest.fail("it started"))
+    fake_cli(monkeypatch, output, code)
+    assert tower.main() == 1
+    assert "did not start" in capsys.readouterr().err
+
+
+def test_does_not_start_when_tailscale_is_missing(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(tower.subprocess, "run", missing)
+    with pytest.raises(tower.AddressError):
+        tower.tailscale_address()

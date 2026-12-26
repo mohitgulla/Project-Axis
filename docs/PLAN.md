@@ -118,7 +118,7 @@ Steps 8 to 12 each start only after the owner approves that tab's plan on its ca
 A view-only web app, added to the iPhone Home Screen from Safari.
 
 - **Look:** the same theme, components and density as Arc Tower, designed for the phone first. The code is copied once; after that the two are separate.
-- **Access:** Tailscale only, never the local network or the public internet.
+- **Access:** Tailscale only, port 4190, never the local network or the public internet. It runs as the Mac service `com.projectaxis.tower` from its own copy in `~/.axis/tower`. Before it shows real data, the owner decides whether Tailscale alone is enough or it needs a login too.
 - **Figures:** the app does no math. It shows what Axis code calculated, with the data date, an estimate label where needed and a clear mark on old data. Accounts show the last four digits only.
 - **Made-up data** carries a visible label. Real data stays in the vault and is read when a page opens.
 

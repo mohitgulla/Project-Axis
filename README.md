@@ -12,6 +12,10 @@ Open Axis Tower, the web app, at http://127.0.0.1:4190. It shows made-up data fo
     make web
     uv run python -m axis.tower
 
+Run it as a Mac service for the phone, on the Tailscale address only. Install it only with the owner's approval. Run the same command after a merge to update it; `--uninstall` removes it:
+
+    git fetch && scripts/install_tower.sh
+
 Load the Robinhood activity CSVs into the vault database. It is safe to run again. It prints counts, dates and every event that is still open with the reason. It never prints amounts or tickers:
 
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.activity
