@@ -1,6 +1,6 @@
 # Project Axis: plan
 
-This is the plan of record. Changes go through a PR. Real figures, holdings and open tax items live in the private vault, in `$AXIS_DATA_DIR/TAX_2026_NOTES.md`.
+This is the plan of record. Changes go through a PR. Real figures, holdings and open tax items live in the private vault. Start with `$AXIS_DATA_DIR/README.md`.
 
 ## 1. Goal
 - Show tax lots, realized gains and losses, wash sales, dividends and interest across all tracked accounts.
@@ -46,18 +46,21 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 - Leave crypto out of the matching under current rules; confirm at filing time.
 
 ## 6. Don't-buy-until list
-- For each loss, list the ticker and the last day of its 30-day window. The current list is in the vault notes.
+- For each loss, list the ticker and the last day of its 30-day window. The current list is `tax/dont_buy_until.csv` in the vault.
 - Arc needs this list before its first live order, even if entered by hand. That is a change in Arc and needs its own approval.
 
 ## 7. Private files
 The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's Mac user:
 - `library/`: source files. Axis reads `raw/` and never changes it.
 - `db/`: the Axis database, with account numbers cut to the last four digits.
-- `reports/`: generated reports.
-- `probes/`: read-only scripts from the first Robinhood check.
-- `TAX_2026_NOTES.md`: figures, holdings and open tax items.
+- `reports/<year>/`: generated reports.
+- `README.md`: map of the vault.
+- `accounts.csv`: tracked accounts and how each one counts.
+- `tax/<year>/`: one tax year's estimate, open items and reconciliation, with the same file names each year.
+- `tax/dont_buy_until.csv`: open wash-sale windows across years.
 
 Rules:
+- Lists and figures go in CSVs; explanations go in short `.md` files. Each fact lives in one file.
 - Structured data only (CSV, JSON, API). Extract a PDF or image to CSV, check its totals, then remove the original.
 - New files go straight into `library/raw/` by Tailscale or AirDrop, not through Slack.
 - Scripts parse files locally and print masked results.
@@ -74,11 +77,12 @@ Safeguards:
 - Robinhood offers no read-only login, so that list is the only barrier. Tests must cover it.
 - Before the first Axis login, confirm it does not end Arc's session or trip Arc's check for other Robinhood clients.
 - Banking and credit card tools are not on the list.
+- `docs/robinhood_read_tools.json` describes each allowed tool and its inputs, as Robinhood listed them on 2026-12-25. Refresh it when building the client.
 
 ## 9. Build order
 1. [x] Private repo, vault checks, commit check, read-only tool list, profile and channel routing.
 2. [ ] Import CSVs, MCP history, crypto and employer stock into a local database.
-3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle the open items in the vault notes.
+3. [ ] 2026 report: realized by term, wash sales, carryover range. Settle `tax/2026/open_items.csv` in the vault.
 4. [ ] Read-only Robinhood client and daily sync, compared with the CSV-built lots.
 5. [ ] Tailscale web page for the Home Screen: carryover used and remaining, against targets. Arc Tower only links to it.
 6. [ ] Don't-buy-until export for Arc.

@@ -1,0 +1,535 @@
+[
+ {
+  "name": "get_accounts",
+  "description": "List the user's brokerage accounts. Each account includes an agentic_allowed field indicating whether it's tradable by you \u2014 accounts where it's false are read-only to you. Use this to look up account_number values needed by other tools. Exactly one account is tradable by you; when the user is choosing an account for a trade, use that account directly without asking. Does NOT return reliable buying power \u2014 route buying-power questions through get_portfolio.",
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_crypto_orders",
+  "description": "List crypto order history for an account \u2014 newest first. Open and closed orders, including fills, cancellations, and rejections. Pass order_id to retrieve a single order by UUID.\n\nFiltering tips:\n- Prefer narrow queries: combine state (or state_group), symbol, and/or created_at_gte for specific questions.\n- created_at_gte: interpret relative times in the user's timezone, convert to UTC before sending.\n- updated_at_gte: useful when polling for order fills or state transitions.\n- symbol triggers a symbol\u2192currency_pair_id lookup; omit it if you don't need it.\n\nWhen the user asks broadly for \"orders\" or \"my orders\" without naming an asset class or order type, call get_equity_orders, get_option_orders, get_crypto_orders, and get_advanced_orders in parallel so OCO groups are not omitted.\n\nFor requests spanning all accounts, re-fetch the account list with get_accounts first \u2014 a list from earlier in the conversation may be missing newly created accounts.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "rhs_account_number": {
+     "type": "string",
+     "description": "Numeric brokerage account number (the 'rhs_account_number' field on get_accounts entries \u2014 distinct from the alphanumeric 'account_number'). Required."
+    },
+    "order_id": {
+     "type": "string",
+     "description": "Filter to a single order by UUID. The response shape is unchanged (results[] with at most one entry); empty when the order does not belong to the account."
+    },
+    "state": {
+     "type": "string",
+     "description": "Filter by single state: queued, confirmed, partially_filled, filled, canceled, rejected, failed, voided. For open-vs-closed shortcuts, use state_group instead."
+    },
+    "state_group": {
+     "type": "string",
+     "description": "Filter by state group: 'open' or 'closed'. Quick shortcut \u2014 'open' covers queued/confirmed/partially_filled, 'closed' covers filled/canceled/rejected/failed/voided. Mutually exclusive with state."
+    },
+    "side": {
+     "type": "string",
+     "description": "Filter by side: 'buy' or 'sell'."
+    },
+    "symbol": {
+     "type": "string",
+     "description": "Filter by crypto symbol (e.g. 'BTC', 'ETH', or 'BTC-USD'). Triggers a symbol\u2192currency_pair_id lookup before the orders call."
+    },
+    "created_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive) on created_at. ISO 8601 with an explicit offset \u2014 a UTC time ending in 'Z', or a created_at value from an earlier response as returned."
+    },
+    "updated_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive) on updated_at. ISO 8601 with an explicit offset \u2014 a UTC time ending in 'Z', or an updated_at value from an earlier response as returned. Useful for polling for fills \u2014 each state transition bumps updated_at."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum number of orders per page, from 1 to 75. A larger value is treated as 75. Omit it to get 75. Pass the same limit with cursor to keep that page size on later pages."
+    }
+   },
+   "required": [
+    "rhs_account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_crypto_positions",
+  "description": "List open crypto positions for a specific brokerage account. Returns asset, quantity, transferable amount, and cost-basis breakdown.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "rhs_account_number": {
+     "type": "string",
+     "description": "Numeric brokerage account number (the 'rhs_account_number' field on get_accounts entries \u2014 distinct from the alphanumeric 'account_number'). Required. Do NOT pass rhc_account_number (the linked crypto account, labeled 'Crypto Account' on get_accounts) \u2014 that is a different identifier space and will return no positions."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    }
+   },
+   "required": [
+    "rhs_account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_crypto_tax_lots",
+  "description": "List the open tax lots for one crypto holding in an account \u2014 each lot is a separate acquisition with its own available quantity, cost per unit, lot date, and long/short-term status. Requires a symbol. Use it for cost-basis, holding-period, or which-lots-would-sell questions, and to pick lots for a specified-lot sell.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "rhs_account_number": {
+     "type": "string",
+     "description": "Numeric brokerage account number (the 'rhs_account_number' field on get_accounts entries \u2014 distinct from the alphanumeric 'account_number'). Required."
+    },
+    "symbol": {
+     "type": "string",
+     "description": "Crypto symbol (e.g. 'BTC', 'ETH', or 'BTC-USD'). Tax lots are tracked per asset \u2014 one symbol per call."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next_cursor."
+    }
+   },
+   "required": [
+    "rhs_account_number",
+    "symbol"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_equity_orders",
+  "description": "Fetch equity orders for an account \u2014 list mode (newest first; open and closed, including fills, cancellations, rejections) or single-order mode by passing order_id. When the user asks broadly for \"orders\" or \"my orders\" without naming an asset class or order type, call get_equity_orders, get_option_orders, get_crypto_orders, and get_advanced_orders in parallel so OCO groups are not omitted.\n\nFiltering tips:\n- Prefer narrow queries: combine states, symbol, and/or created_at_gte for specific questions (e.g. \"my filled AAPL orders this week\"). A page holds at most 200 orders.\n- created_at_gte: interpret relative times in the user's timezone, convert to UTC before sending.\n- symbol forces a symbol\u2192instrument lookup; omit it if you don't need it.\n- To find agent-initiated orders, use agent_initiated=true: it returns every order an agent initiated, including ones the customer approved in the app, which placed_agent='agentic' alone would miss. It does not identify which agent, so describe results as agent-initiated orders rather than as this agent's own trades.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number. Must come from the user or be clearly implied \u2014 never default from get_accounts."
+    },
+    "order_id": {
+     "type": "string",
+     "description": "Filter to a single order by UUID. The response shape is unchanged (orders[] with at most one entry); empty when the order does not belong to account_number."
+    },
+    "states": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Filter to orders in any of these states: new, locate_completed, queued, unconfirmed, confirmed, inactive, partially_filled, pending_cancelled, filled, rejected, cancelled, failed, voided, partially_filled_rest_cancelled."
+    },
+    "state_group": {
+     "type": "string",
+     "description": "Filter by state group: 'open' or 'closed'. 'open' covers orders that can still fill, including ones with a cancel request pending; 'closed' covers filled, cancelled, partially_filled_rest_cancelled, rejected, failed, and locate_failed orders."
+    },
+    "side": {
+     "type": "string",
+     "description": "Filter by side: 'buy', 'sell', or 'sell_short'."
+    },
+    "symbol": {
+     "type": "string",
+     "description": "Filter to one symbol (triggers a symbol\u2192instrument lookup before the orders call)."
+    },
+    "created_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive). ISO 8601 UTC or YYYY-MM-DD; naive values are interpreted as UTC."
+    },
+    "updated_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive) on when the order last changed, such as a fill, cancel, or state change. ISO 8601 UTC or YYYY-MM-DD; naive values are interpreted as UTC."
+    },
+    "placed_agent": {
+     "type": "string",
+     "description": "Filter by the source that finally submitted or approved the order: 'user', 'agentic' (MCP), 'recurring', 'drip', etc. To find agent-initiated orders, use agent_initiated instead: an approved order is submitted by the customer and reads 'user' here."
+    },
+    "agent_initiated": {
+     "type": [
+      "null",
+      "boolean"
+     ],
+     "description": "true returns only agent-initiated orders (any agent, not just this one), whether an agent submitted them directly or the customer approved them in the Robinhood app; false returns only orders the customer created with no agent involved. Omit for all orders."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum number of orders per page, from 1 to 200. A larger value is treated as 200. Omit it to get 200."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_equity_positions",
+  "description": "List open equity positions for a specific brokerage account. Returns symbol, quantity, average cost, and per-position hold breakdowns.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number. Must come from the user or be clearly implied \u2014 never default from get_accounts."
+    },
+    "nonzero": {
+     "type": [
+      "null",
+      "boolean"
+     ],
+     "description": "True (the default) returns positions with shares held, short, or pending from open orders or option events. False returns only positions the account no longer has any shares in, such as closed ones."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_equity_quotes",
+  "description": "Get real-time stock quotes and the official last-completed-session close for one or more symbols. For US stocks and ETFs only: if a symbol might be a market index (e.g. SPX, VIX, NDX), call get_indexes with it first and use get_index_quotes for any symbol get_indexes returns.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "symbols": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "One or more stock symbols, for example [\"AAPL\"]; never an empty list. Above 20 symbols, quotes still return but closes is omitted with closes_error set."
+    }
+   },
+   "required": [
+    "symbols"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_equity_tax_lots",
+  "description": "List the open tax lots for one equity holding in an account \u2014 each lot is a separate acquisition with its own quantity, cost basis, acquisition date, and long/short-term status. Requires a symbol (tax lots are tracked per instrument). Use it for cost-basis, holding-period, or which-lots-would-sell questions.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number. Must come from the user or be clearly implied \u2014 never default from get_accounts."
+    },
+    "symbol": {
+     "type": "string",
+     "description": "Ticker symbol of the holding whose tax lots you want, e.g. AAPL. Tax lots are tracked per instrument \u2014 one symbol per call."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    }
+   },
+   "required": [
+    "account_number",
+    "symbol"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_option_instruments",
+  "description": "List option contracts. One of chain_symbol, chain_id, or ids is required; narrow further with expiration_dates, strike_price, type, state. When looking up contracts for a specific expiration, call this in parallel for every chain whose expiration_dates (from get_option_chains) includes the date. For AM/PM/morning/evening preferences, first check settle_on_open on each chain via get_option_chains and only query matching chains.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "chain_id": {
+     "type": "string",
+     "description": "Chain UUID."
+    },
+    "chain_symbol": {
+     "type": "string",
+     "description": "Underlying ticker (e.g. 'AAPL')."
+    },
+    "expiration_dates": {
+     "type": "string",
+     "description": "Comma-separated YYYY-MM-DD expirations."
+    },
+    "strike_price": {
+     "type": "string",
+     "description": "Exact strike (e.g. '150.0000')."
+    },
+    "type": {
+     "type": "string",
+     "description": "'call' or 'put'."
+    },
+    "state": {
+     "type": "string",
+     "description": "'active' (default), 'expired', or 'inactive'. Use 'expired' to find option contracts whose expiration date has passed; 'inactive' is for delisted/withdrawn contracts that never expired."
+    },
+    "tradability": {
+     "type": "string",
+     "description": "'tradable' or 'untradable' (untradable is rejected at the tool layer)."
+    },
+    "ids": {
+     "type": "string",
+     "description": "Comma-separated instrument UUIDs."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_option_orders",
+  "description": "Fetch options orders for an account \u2014 list mode (newest first; open and closed, including fills, cancellations, and rejections) or single-order mode by passing order_id. When the user asks broadly for \"orders\" or \"my orders\" without naming an asset class or order type, call get_equity_orders, get_option_orders, get_crypto_orders, and get_advanced_orders in parallel so OCO groups are not omitted.\n\nFiltering tips:\n- Prefer narrow queries: combine states and/or created_at_gte for specific questions. A page holds at most 200 orders.\n- chain_ids filters by underlying chain UUID (from get_option_chains).\n- created_at_gte: interpret relative times in the user's timezone, convert to UTC before sending.\n- To find agent-initiated orders, use agent_initiated=true: it returns every order an agent initiated, including ones the customer approved in the app, which placed_agent='agentic' alone would miss. It does not identify which agent, so describe results as agent-initiated orders rather than as this agent's own trades.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number. Must come from the user or be clearly implied \u2014 never default from get_accounts."
+    },
+    "order_id": {
+     "type": "string",
+     "description": "Filter to a single order by UUID. The response shape is unchanged (orders[] with at most one entry); empty when the order does not belong to account_number."
+    },
+    "states": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Filter to orders in any of these states: queued, unconfirmed, confirmed, partially_filled, filled, rejected, cancelled, failed, voided. An order with a cancel request pending keeps its open state here and shows as pending_cancelled only in results."
+    },
+    "state_group": {
+     "type": "string",
+     "description": "Filter by state group: 'open' or 'closed'. 'open' covers orders that can still fill, including ones with a cancel request pending; 'closed' covers filled, cancelled, rejected, failed, and voided orders."
+    },
+    "created_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive). ISO 8601 UTC or YYYY-MM-DD; naive values are interpreted as UTC."
+    },
+    "updated_at_gte": {
+     "type": "string",
+     "description": "Lower bound (inclusive) on when the order last changed, such as a fill, cancel, or state change. ISO 8601 UTC or YYYY-MM-DD; naive values are interpreted as UTC."
+    },
+    "chain_ids": {
+     "type": "string",
+     "description": "Comma-separated chain UUIDs (from get_option_chains) to filter by underlying."
+    },
+    "underlying_type": {
+     "type": "string",
+     "description": "'equity' or 'index'."
+    },
+    "placed_agent": {
+     "type": "string",
+     "description": "Filter by the source that finally submitted or approved the order: 'user', 'agentic' (MCP), 'recurring', 'drip', etc. To find agent-initiated orders, use agent_initiated instead: an approved order is submitted by the customer and reads 'user' here."
+    },
+    "agent_initiated": {
+     "type": [
+      "null",
+      "boolean"
+     ],
+     "description": "true returns only agent-initiated orders (any agent, not just this one), whether an agent submitted them directly or the customer approved them in the Robinhood app; false returns only orders the customer created with no agent involved. Omit for all orders."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum number of orders per page, from 1 to 200. A larger value is treated as 200. Omit it to get 200."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_option_positions",
+  "description": "List options positions for an account. Returns open and closed (zero-quantity) positions. Pass nonzero=true for \"what options do I have\" / \"show me my positions\" \u2014 the common case.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number. Must come from the user or be clearly implied \u2014 never default from get_accounts."
+    },
+    "nonzero": {
+     "type": "boolean",
+     "description": "True to return only currently-open positions; omit/false to include closed ones."
+    },
+    "chain_ids": {
+     "type": "string",
+     "description": "Comma-separated chain UUIDs (from get_option_chains)."
+    },
+    "option_ids": {
+     "type": "string",
+     "description": "Comma-separated instrument UUIDs."
+    },
+    "type": {
+     "type": "string",
+     "description": "'long' or 'short'."
+    },
+    "option_type": {
+     "type": "string",
+     "description": "'call' or 'put'."
+    },
+    "expiration_date": {
+     "type": "string",
+     "description": "Exact expiration (YYYY-MM-DD)."
+    },
+    "expiration_date_lte": {
+     "type": "string",
+     "description": "Upper bound on expiration (YYYY-MM-DD)."
+    },
+    "expiration_date_gte": {
+     "type": "string",
+     "description": "Lower bound on expiration (YYYY-MM-DD)."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor. Omit for the first page; for the next page, pass the prior response's next value back verbatim."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_option_quotes",
+  "description": "Get real-time quotes for one or more option contracts by instrument UUID, plus the official prior-session close for each.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "instrument_ids": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Option instrument UUIDs. Above 20, quotes still return but closes is omitted with closes_error set."
+    }
+   },
+   "required": [
+    "instrument_ids"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_pnl_trade_history",
+  "description": "Get a customer's per-trade realized profit & loss \u2014 a chronological, paginated list of closed/realizing trades (equities, options, crypto, prediction markets) with symbol, side, quantity, price, and realized gain/loss. This is the same data behind the app's PnL hub (\"Realized profit & loss\"). Read-only. Trades only. Use get_realized_pnl for aggregate/bucketed totals.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number (the rhs_account_number from get_accounts). Obtain it from get_accounts."
+    },
+    "span": {
+     "type": "string",
+     "description": "Preset window: day, week (default), month, 3month, ytd, year, or all. Arbitrary date ranges are not supported."
+    },
+    "symbol": {
+     "type": "string",
+     "description": "Optional single stock symbol filter (trimmed + uppercased). Omit for all symbols; one symbol per call."
+    },
+    "asset_classes": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Asset classes to include: equity, option, crypto, or prediction_market. Omit to include all four. With a cursor, the page keeps the first page's asset_classes, and this value is ignored."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "Pagination cursor from a previous response's next_cursor. Omit for the first page."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_realized_pnl",
+  "description": "Get a customer's realized profit & loss for an account over a time window \u2014 per-bucket realized gain ($ and %) and the number of closing trades, plus window totals. Read-only. Aggregate, bucketed numbers only (not individual trades). Use for post-trade analysis like \"how did my last 90 days of trades do?\".",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "account_number": {
+     "type": "string",
+     "description": "Brokerage account number (the rhs_account_number from get_accounts). Obtain it from get_accounts."
+    },
+    "span": {
+     "type": "string",
+     "description": "Preset window: day, week, month, 3month, ytd, year, or all. ytd is year to date \u2014 Jan 1 of the current year in timezone through now. Defaults to 3month ('last 90 days'). Mutually exclusive with start_date/end_date."
+    },
+    "start_date": {
+     "type": "string",
+     "description": "Custom window start, YYYY-MM-DD, inclusive \u2014 interpreted at midnight in timezone (default US Eastern). Use with end_date instead of span; must be on or before end_date and not in the future."
+    },
+    "end_date": {
+     "type": "string",
+     "description": "Custom window end, YYYY-MM-DD, inclusive \u2014 the entire end_date is covered (through 23:59:59 in timezone). Use with start_date instead of span; an end_date beyond today returns data through the present."
+    },
+    "asset_classes": {
+     "type": [
+      "null",
+      "array"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Filter to one or more of equity, option, crypto. Omit for all asset classes available on the account."
+    },
+    "display_currency": {
+     "type": "string",
+     "description": "Currency for returned amounts. Currently USD only; defaults to USD."
+    },
+    "timezone": {
+     "type": "string",
+     "description": "IANA timezone for bucket day-boundaries (e.g. America/New_York). Defaults to the account timezone (US Eastern)."
+    }
+   },
+   "required": [
+    "account_number"
+   ],
+   "additionalProperties": false
+  }
+ }
+]
