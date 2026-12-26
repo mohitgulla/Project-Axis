@@ -54,7 +54,6 @@ The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's
 - `library/`: source files. Axis reads `raw/` and never changes it.
 - `db/`: the Axis database, with account numbers cut to the last four digits.
 - `reports/<year>/`: generated reports.
-- `probes/`: read-only scripts from the first Robinhood check.
 - `README.md`: map of the vault.
 - `accounts.csv`: tracked accounts and how each one counts.
 - `tax/<year>/`: one tax year's estimate, open items and reconciliation, with the same file names each year.
@@ -78,6 +77,7 @@ Safeguards:
 - Robinhood offers no read-only login, so that list is the only barrier. Tests must cover it.
 - Before the first Axis login, confirm it does not end Arc's session or trip Arc's check for other Robinhood clients.
 - Banking and credit card tools are not on the list.
+- `docs/robinhood_read_tools.json` describes each allowed tool and its inputs, as Robinhood listed them on 2026-12-25. Refresh it when building the client.
 
 ## 9. Build order
 1. [x] Private repo, vault checks, commit check, read-only tool list, profile and channel routing.
