@@ -2,6 +2,10 @@
 
 Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and open tax items are in the vault: start with `$AXIS_DATA_DIR/README.md`, then `tax/<year>/README.md`.
 
+## Decisions
+- If a card needs a decision that `docs/PLAN.md` does not cover, stop and ask on the card. Do not pick a default.
+- Record a decision in section 12 of the plan, with its reason. Update every rule it changes, here and in the plan, in the same PR.
+
 ## Private data
 - Never put real figures, holdings, account numbers or personal files in this repo, a commit message, a PR or an issue. Tests use made-up data.
 - Open the vault only through `axis.vault.open_vault()`. Never edit `library/raw/`.
@@ -20,5 +24,10 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 - Name the cause of every difference between sources, or list it as open.
 
 ## Workflow
-- `make check` must pass. Work on a branch and open a PR; the owner approves merges.
+- One card, one branch, one PR. Start from the latest `main`, after the PRs the card depends on have merged.
+- `make check` must pass. The owner approves merges: never merge your own PR and never force-push.
+- Do not merge while a check on `main` is failing, unless the PR is the fix.
+- Every code change has tests. Tests pass in fixed dates and never depend on today's date.
+- Also run the change for real before asking for a merge. For anything that reads or writes the vault, use a private copy outside every repo, then delete it. The PR gives counts and pass or fail only.
+- A skipped test is not a pass. Say what was not checked.
 - Every PR belongs to a card on the `project-axis` board, which feeds `!axis`. End the PR description with `Card: <id>`. Rules: `docs/STATUS_COMMAND.md`.
