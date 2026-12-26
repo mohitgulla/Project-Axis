@@ -79,24 +79,22 @@ def part(text, title):
 def test_every_row_is_a_ticket(plugin, board):
     text = plugin.render(board, [], ITEMS)
     assert "██░░░░░░░░ 1/4 build cards done (25%) · 1 blocked · 1 ready · 1 waiting" in text
-    assert "Other tickets: 2 for you · 2 waiting" in text
+    assert "Tickets: 2 waiting on you · 2 on others" in text
     assert part(text, "⏭️ Up next") == f"• `{B}` Step 2.1 · Trades"
     assert part(text, "⛔ Build blocked").endswith("Client\n    ↳ Needs a login check")
-    assert part(text, "🙋 Tickets for you").splitlines() == [
+    assert part(text, "🎫 Open tickets").splitlines() == [
         f"• `{F}` Backup drive",
-        "    ↳ holds up Step 2.2",
+        "    ↳ waiting on you · holds up Step 2.2",
         f"• `{H}` Tax 2030 #1 · ABC lot",
-        "    ↳ owner by 2030-12-31",
-    ]
-    waiting = part(text, "⏳ Tickets waiting on someone or something else")
-    assert waiting.splitlines() == [
+        "    ↳ waiting on you: by 2030-12-31",
         f"• `{G}` File the return",
-        "    ↳ needs Step 2",
+        "    ↳ waiting on Step 2",
         f"• `{J}` Tax 2030 #2 · XYZ roll",
-        "    ↳ waits for tax preparer",
+        "    ↳ waiting on tax preparer",
     ]
     assert "Step 1 · Repo — " in part(text, "✅ Recently done")
     assert "disagree" not in text
+    assert text.endswith("`!axis all` for every build card · `!axis <id>` for one")
 
 
 def test_board_and_vault_must_agree(plugin, board):
