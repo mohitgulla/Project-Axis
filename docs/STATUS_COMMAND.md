@@ -12,7 +12,8 @@ It only reads. Every row is a card on the board. Tax tickets take their topic an
 ## Board
 The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on the `project-axis` Hermes board.
 - Title cards `Step 2.1 · Name`, so they group under step 2. A step closes after its cards.
-- Leave cards unassigned. Hermes starts an agent on any ready card that has an assignee.
+- Leave cards unassigned. Hermes starts an agent on any ready card that has an assignee, and the gatekeeper sets it when it is a card's turn.
+- Add a line `Start: by hand, <reason>` to a card that needs the owner, or that someone is working on outside the queue. The gatekeeper never starts it.
 - Set the tenant on every new card: `build` for build work, `owner` for everything else. Without one, a card copies its parent's.
 - `owner` tickets never count in build progress. Make one `ready` when the owner can act now, or `blocked` with a comment that reads well after "waiting on". Link it to a build card only if that card really cannot finish without it.
 - Never put figures, holdings or account numbers on a card.
@@ -21,14 +22,23 @@ The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on t
 ## PRs
 - Every PR belongs to a card. End its description with `Card: <id>`, and put the id in the branch name: `feat/<id>-name`.
 - `!axis` reads PRs from GitHub and shows them on their card. The card is in review while a PR is open, or in progress while it is a draft.
-- After the merge: `hermes kanban --board project-axis complete <id> --summary "PR <number>: ..."`. Close the card only when all its work is merged.
+- The gatekeeper closes the cards it started. For any other card, after the merge: `hermes kanban --board project-axis complete <id> --summary "PR <number>: ..."`. Close the card only when all its work is merged.
+
+## Automatic start
+The owner's merge is the gate. The gatekeeper starts one build card at a time, highest priority first, by assigning it to `axis`.
+- A card starts when it is `ready`, everything it depends on is done with no open PR, and the last started card is merged and done.
+- The agent opens a PR and stops. After the merge the gatekeeper closes the card, and the next one starts within a few minutes.
+- A card marked done without a merged PR holds the queue and is flagged.
+- When an agent needs an answer, the gatekeeper posts its question. Add the answer as a comment, then `hermes kanban --board project-axis unblock <id>`. Do the same for changes to an open PR.
+- Hermes runs one agent at a time across all boards, so an Axis card can wait for an Arc card, and the other way round.
+- To pause, run `hermes -p axis cron pause <job id>`. A card already started keeps going.
 
 ## Gatekeeper
 `hermes/scripts/axis_board_gatekeeper.py` runs on a schedule, without a model, and posts in `#project-axis` only when something changed.
 - Opens one thread per build card, once the card is ready or has an open PR. Step cards and owner tasks get none.
 - Posts in the thread when a PR opens, merges or closes, and marks the thread when the card is done.
-- Flags once: a PR with no card, a card marked done with an open PR, a PR whose card still needs other cards, and a card with an assignee.
-- Never changes the board or merges a PR. It sees PRs in this repo only, so Arc PRs do not appear.
+- Flags once: a PR with no card, a card marked done with an open PR, a PR whose card still needs other cards, a card with an assignee that should not start on its own, and a started card that is stuck.
+- Never merges a PR. It changes the board only to start and close cards. It sees PRs in this repo only, so Arc PRs do not appear.
 - After five failed runs in a row it says so once.
 
 ## Install or update
@@ -37,7 +47,7 @@ The plugin belongs to the `axis` profile, so it works only in channels routed to
     cp -R hermes/plugins/axis-status ~/.hermes/profiles/axis/plugins/
     hermes -p axis plugins enable axis-status --no-allow-tool-override
 
-The gatekeeper uses the plugin's code, so install the plugin first. Try it with `--dry-run`, which sends nothing:
+The gatekeeper uses the plugin's code, so install the plugin first. Try it with `--dry-run`, which sends and changes nothing:
 
     mkdir -p ~/.hermes/profiles/axis/scripts
     cp hermes/scripts/axis_board_gatekeeper.py ~/.hermes/profiles/axis/scripts/

@@ -19,7 +19,15 @@ def gk(tmp_path, monkeypatch):
 
 
 def card(id_, title, status="todo", tenant="build", assignee=None):
-    return {"id": id_, "title": title, "status": status, "tenant": tenant, "assignee": assignee}
+    return {
+        "id": id_,
+        "title": title,
+        "body": "",
+        "status": status,
+        "tenant": tenant,
+        "assignee": assignee,
+        "error": None,
+    }
 
 
 def pull(number, card_id="", state="OPEN"):
@@ -44,6 +52,7 @@ def board():
             card(E, "Step 1 · Repo", "done"),
         ],
         "needs": {A: [E], B: [A], C: [A, B]},
+        "notes": {},
     }
 
 
@@ -52,6 +61,7 @@ class World:
 
     def __init__(self, gk, board):
         self.gk, self.board, self.state, self.posts, self.fail = gk, board, {}, [], None
+        self.changes = []
 
     def send(self, method, **payload):
         if self.fail:
@@ -60,14 +70,22 @@ class World:
         return f"ts{len(self.posts)}"
 
     def run(self, *prs):
+        """Returns posts other than the start notice. Board changes are recorded, not applied."""
         self.posts.clear()
+        self.changes.clear()
 
         def save(state):
             self.state = copy.deepcopy(state)
 
         state = copy.deepcopy(self.state)
-        self.gk.Gatekeeper(state, save, self.send, self.gk.load_plugin()).run(self.board, list(prs))
-        return [text for _, _, text in self.posts]
+        ax = self.gk.load_plugin()
+        change = lambda *args: self.changes.append(args)
+        self.gk.Gatekeeper(state, save, self.send, ax, change).run(self.board, list(prs))
+        return [text for _, _, text in self.posts if not text.startswith("Started.")]
+
+    @property
+    def started(self):
+        return [args[1] for args in self.changes if args[0] == "assign"]
 
     def set(self, id_, **changes):
         next(c for c in self.board["cards"] if c["id"] == id_).update(changes)
@@ -121,7 +139,7 @@ def test_old_finished_cards_stay_quiet(world):
         ({}, pull(5, "t_99999999"), "has no card"),
         ({"status": "done"}, pull(5, A), "marked done, but"),
         ({}, pull(5, B), "still needs Step 2.1"),
-        ({"assignee": "axis"}, pull(5, A), "has an assignee"),
+        ({"assignee": "axis", "body": "Start: by hand, login"}, pull(5, A), "has an assignee"),
     ],
 )
 def test_broken_rules_are_flagged_once(world, changes, pr, expected):
@@ -178,7 +196,7 @@ def test_github_failure_sends_nothing(gk, monkeypatch):
     monkeypatch.setattr(plugin, "load_prs", lambda: None)
     monkeypatch.setattr(gk, "load_plugin", lambda: plugin)
     with pytest.raises(RuntimeError, match="GitHub"):
-        gk.check({}, None, None)
+        gk.check({}, None, None, None)
 
 
 def test_damaged_state_stops_the_run(gk):
@@ -193,3 +211,125 @@ def test_board_is_opened_read_only(gk, tmp_path, monkeypatch):
     with pytest.raises(sqlite3.OperationalError):
         gk.load_board()
     assert not gk.DB.exists()
+
+
+def test_ready_card_is_told_the_rules_then_assigned(world):
+    world.run()
+    assert [c[:2] for c in world.changes] == [("comment", A), ("assign", A)]
+    assert f"Card: {A}" in world.changes[0][2]
+    assert world.changes[1][2] == "axis"
+    assert any("Started." in text and ts for _, ts, text in world.posts)
+    world.run()  # the assignment did not stick: assign again without repeating the comment
+    assert [c[0] for c in world.changes] == ["assign"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "todo"},
+        {"status": "blocked"},
+        {"tenant": "owner"},
+        {"title": "No step number"},
+        {"body": "Goal\n\nStart: by hand, the owner logs in"},
+    ],
+)
+def test_cards_that_never_start_on_their_own(world, changes):
+    world.set(A, **changes)
+    world.run()
+    assert world.started == []
+
+
+def test_step_cards_never_start(world):
+    world.board["needs"] = {}
+    world.set(A, status="done")
+    world.run()
+    assert world.started == []
+
+
+@pytest.mark.parametrize("state", ["OPEN", "MERGED"])
+def test_card_that_already_has_a_pr_is_not_started(world, state):
+    world.run(pull(5, A, state))
+    assert world.started == []
+
+
+@pytest.mark.parametrize("status", ["ready", "running", "blocked", "review", "triage"])
+def test_one_card_at_a_time(world, status):
+    world.set(A, status=status, assignee="axis")
+    world.set(B, status="ready")
+    world.board["needs"] = {}
+    world.run(pull(5, A))
+    assert world.changes == []
+
+
+def test_unassigned_running_card_holds_the_queue(world):
+    world.set(A, status="running")
+    world.set(B, status="ready")
+    world.run()
+    assert world.started == []
+
+
+def test_merge_closes_the_card_then_the_next_one_starts(world):
+    world.set(A, status="blocked", assignee="axis")
+    world.run(pull(5, A))
+    assert world.changes == []
+    world.run(pull(5, A, "MERGED"))
+    assert world.changes == [("complete", A, "--summary", "PR 5: merged")]
+    world.set(B, status="ready")
+    world.run(pull(5, A, "MERGED"))
+    assert world.started == [B]
+
+
+@pytest.mark.parametrize("prs", [[pull(5, A, "MERGED"), pull(6, A)], [pull(5, A, "CLOSED")]])
+def test_card_stays_open_without_a_finished_merge(world, prs):
+    world.set(A, status="blocked", assignee="axis")
+    world.run(*prs)
+    assert world.changes == []
+
+
+def test_running_card_is_not_closed_under_its_worker(world):
+    world.set(A, status="running", assignee="axis")
+    world.run(pull(5, A, "MERGED"))
+    assert world.changes == []
+
+
+@pytest.mark.parametrize("prs", [[], [pull(5, A)], [pull(5, A, "CLOSED")]])
+def test_worker_cannot_skip_approval_by_marking_its_card_done(world, prs):
+    world.set(A, status="done", assignee="axis")
+    world.set(B, status="ready")
+    assert any("marked done" in t for t in world.run(*prs))
+    assert world.started == []
+
+
+def test_dependency_with_an_open_pr_holds_the_next_card(world):
+    world.set(A, status="done")
+    world.set(B, status="ready")
+    world.run(pull(5, A))
+    assert world.started == []
+    world.run(pull(5, A, "MERGED"))
+    assert world.started == [B]
+
+
+def test_stuck_card_asks_the_owner_once(world):
+    world.set(A, status="blocked", assignee="axis")
+    world.board["notes"][A] = "Which <file> is right?"
+    assert any("needs you: Which &lt;file&gt; is right?" in t for t in world.run())
+    assert world.run() == []
+
+
+def test_failed_board_change_is_an_error(gk, monkeypatch):
+    failed = gk.subprocess.CompletedProcess([], 1, "", "no such card")
+    monkeypatch.setattr(gk.subprocess, "run", lambda *_a, **_k: failed)
+    with pytest.raises(RuntimeError, match="no such card"):
+        gk.kanban("assign", A, "axis")
+
+
+def test_dry_run_changes_nothing(gk, board, monkeypatch, capsys):
+    plugin = gk.load_plugin()
+    monkeypatch.setattr(plugin, "load_prs", list)
+    monkeypatch.setattr(gk, "load_plugin", lambda: plugin)
+    monkeypatch.setattr(gk, "load_board", lambda: board)
+    monkeypatch.setattr(gk, "kanban", None)
+    monkeypatch.setattr(gk, "slack", None)
+    gk.dry_run()
+    assert f"[kanban assign] {A} axis" in capsys.readouterr().out
+    assert not gk.STATE.exists()
