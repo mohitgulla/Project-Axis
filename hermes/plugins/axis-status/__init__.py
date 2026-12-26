@@ -1,12 +1,12 @@
 # ruff: noqa: N999 (Hermes plugin folders use hyphens)
 """!axis: read-only status for Project Axis.
 
-    !axis            progress, open PRs, what needs the owner, what is next
+    !axis            build progress, open PRs, what is next, tickets for the owner
     !axis all        also list every step with its cards and their PRs
     !axis <id|step>  one step or card, for example `!axis 2` or `!axis 2.1`
 
-Sources: the `project-axis` board, GitHub PRs, and the open tax items in the vault
-(topic and who settles it only; never the detail or a figure).
+Every row is a card on the `project-axis` board. PRs come from GitHub. The vault adds the
+topic of each open tax item and who settles it; never the detail or a figure.
 
 Install in the `axis` profile, not the default one. See docs/STATUS_COMMAND.md.
 """
@@ -20,18 +20,24 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 BOARD = "project-axis"
-OWNER = "owner"  # tenant on cards that only the owner can do
+OWNER = "owner"  # tenant on tickets that are not build work
 REPO = Path(os.environ.get("AXIS_REPO_DIR", str(Path.home() / "GitHub" / "Project-Axis")))
 VAULT = Path.home() / "Axis-Vault"
+THREADS = Path(__file__).parents[2] / "scripts/state/axis_board_gatekeeper.json"
+SLACK_URL = "https://arc-4174.slack.com/archives/C0CV89Q5F39"  # #project-axis
 TIMEOUT_S = 12
+MAX_NEXT = 6
+MAX_RECENT = 5
 CARD_ID = re.compile(r"\bt_[0-9a-f]{8}")
 CARD_LINE = re.compile(r"^\s*cards?:(.*)$", re.IGNORECASE | re.MULTILINE)
 STEP = re.compile(r"Step (\d+(?:\.\d+)?) · ")
+TAX = re.compile(r"Tax (\d{4}) #(\w+) · ")
 COMMAND = re.compile(r"^(?:\s*<@[A-Z0-9]+>)*\s*!axis(?=\s|$)(.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -42,7 +48,7 @@ def load_board() -> dict:
         cards = [
             dict(row)
             for row in conn.execute(
-                "SELECT id, title, body, status, priority, tenant FROM tasks "
+                "SELECT id, title, body, status, priority, tenant, completed_at FROM tasks "
                 "WHERE status != 'archived' ORDER BY priority DESC, title"
             )
         ]
@@ -53,7 +59,16 @@ def load_board() -> dict:
             row["task_id"]: row["body"]
             for row in conn.execute("SELECT task_id, body FROM task_comments ORDER BY id")
         }
-    return {"cards": cards, "needs": needs, "notes": notes}
+    return {"cards": cards, "needs": needs, "notes": notes, "threads": load_threads()}
+
+
+def load_threads() -> dict[str, str]:
+    """Card id to Slack thread, saved by the board gatekeeper. Empty when it is not running."""
+    try:
+        threads = json.loads(THREADS.read_text())["threads"]
+        return {i: ts for i, ts in threads.items() if re.fullmatch(r"\d+\.\d+", ts)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def load_prs() -> list[dict] | None:
@@ -132,16 +147,71 @@ def _linked(card: dict, prs: list[dict] | None) -> str:
     return f" · {', '.join(links)}" if links else ""
 
 
-def _line(card: dict, prs: list[dict] | None = None) -> str:
-    return f"• {card['title']}{_linked(card, prs)}"
+def _name(card: dict, board: dict) -> str:
+    """The title, linked to the card's Slack thread when it has one."""
+    ts = board.get("threads", {}).get(card["id"])
+    link = f"{SLACK_URL}/p{ts.replace('.', '')}" if ts else ""
+    return f"[{card['title']}]({link})" if link else card["title"]
+
+
+def _line(card: dict, board: dict, prs: list[dict] | None = None) -> str:
+    return f"• `{card['id']}` {_name(card, board)}{_linked(card, prs)}"
 
 
 def _pr_line(pr: dict, board: dict) -> str:
-    draft = " (draft)" if pr.get("isDraft") else ""
-    cards = [_short(c) for c in board["cards"] if c["id"] in _card_ids(pr)]
-    return (
-        f"• [PR #{pr['number']}]({pr['url']}) {pr['title']}{draft}: {', '.join(cards) or 'no card'}"
-    )
+    cards = [_name(c, board) for c in board["cards"] if c["id"] in _card_ids(pr)]
+    return f"• [PR #{pr['number']}]({pr['url']}) {', '.join(cards) or pr['title'] + ' (no card)'}"
+
+
+def _ago(then: int | None, now: float) -> str:
+    minutes = int(max(0, now - int(then or now)) // 60)
+    if minutes < 60:
+        return f"{minutes}m ago"
+    return f"{minutes // 60}h ago" if minutes < 1440 else f"{minutes // 1440}d ago"
+
+
+def _tax_key(card: dict) -> tuple[str, str] | None:
+    match = TAX.match(card["title"])
+    return (match[1], match[2]) if match else None
+
+
+def _ticket_line(card: dict, board: dict, items: dict[tuple[str, str], dict]) -> str:
+    """An owner or tax ticket, what it waits for and the build cards it holds up."""
+    item = items.get(_tax_key(card))
+    name = f"{card['title'].split(' · ')[0]} · {item['topic']}" if item else card["title"]
+    waits = [_short(c) for c in _open_needs(card, board)]
+    why = board["notes"].get(card["id"]) or (item["settled_by"] if item else "")
+    if waits:
+        why = f"needs {', '.join(waits)}"
+    elif card["status"] == "blocked":
+        why = f"waits for {why or 'a reason; none recorded'}"
+    elif why == OWNER:
+        why = ""
+    held = [
+        _short(c)
+        for c in board["cards"]
+        if "." in _step(c)
+        and c["status"] != "done"
+        and card["id"] in board["needs"].get(c["id"], [])
+    ]
+    parts = [why, f"holds up {', '.join(held)}" if held else ""]
+    detail = " · ".join(p for p in parts if p)
+    return f"• `{card['id']}` {name}" + (f"\n    ↳ {detail}" if detail else "")
+
+
+def _tax_mismatches(tickets: list[dict], items: dict[tuple[str, str], dict]) -> list[str]:
+    """Where the board and the vault's open items disagree."""
+    keys = {_tax_key(c) for c in tickets}
+    rows = [
+        f"• Tax {y} #{i} is open in the vault but has no open ticket"
+        for y, i in items
+        if (y, i) not in keys
+    ]
+    return rows + [
+        f"• `{c['id']}` {_short(c)} is settled in the vault; close the ticket"
+        for c in tickets
+        if _tax_key(c) and _tax_key(c) not in items
+    ]
 
 
 def _tree_line(card: dict, board: dict, prs: list[dict] | None) -> str:
@@ -154,63 +224,94 @@ def _tree_line(card: dict, board: dict, prs: list[dict] | None) -> str:
         state = f"needs {', '.join(_short(c) for c in needs)}"
     else:
         state = card["status"]
-    return f"{_line(card, prs)} · {state}"
+    return f"{_line(card, board, prs)} · {state}"
 
 
 def render(
     board: dict, prs: list[dict] | None, items: list[dict] | None, show_all: bool = False
 ) -> str:
     build = [c for c in board["cards"] if c["tenant"] != OWNER]
-    steps = [c for c in build if "." not in _step(c)]
     cards = [c for c in build if not _children(c, board)]
     done = [c for c in cards if c["status"] == "done"]
     left = [c for c in cards if c["status"] != "done"]
     open_prs = [p for p in prs or [] if p["state"] == "OPEN"]
-    with_pr = {i for p in open_prs for i in _card_ids(p)}
-    active = [c for c in left if c["status"] in ("running", "review") or c["id"] in with_pr]
-    blocked = [c for c in left if c["status"] == "blocked" and c not in active]
-    ready = [c for c in left if c not in active and c not in blocked and not _open_needs(c, board)]
-    todo_owner = [
-        c
-        for c in board["cards"]
-        if c["tenant"] == OWNER and c["status"] != "done" and not _open_needs(c, board)
+    to_review = [p for p in open_prs if not p.get("isDraft")]
+    in_review = {i for p in to_review for i in _card_ids(p)}
+    drafted = {i for p in open_prs for i in _card_ids(p)} - in_review
+    review = [c for c in left if c["id"] in in_review or c["status"] == "review"]
+    active = [
+        c for c in left if c not in review and (c["status"] == "running" or c["id"] in drafted)
     ]
+    rest = [c for c in left if c not in review and c not in active]
+    blocked = [c for c in rest if c["status"] == "blocked"]
+    ready = [c for c in rest if c not in blocked and not _open_needs(c, board)]
+    waiting = len(rest) - len(blocked) - len(ready)
 
-    steps_done = sum(c["status"] == "done" for c in steps)
-    bar = "█" * steps_done + "░" * (len(steps) - steps_done)
-    lines = [
-        "**Project Axis**",
-        f"{bar} {steps_done} of {len(steps)} steps done, {len(done)} of {len(cards)} cards done",
+    tickets = [c for c in board["cards"] if c["tenant"] == OWNER and c["status"] != "done"]
+    yours = [c for c in tickets if c["status"] != "blocked" and not _open_needs(c, board)]
+    others = [c for c in tickets if c not in yours]
+    open_items = {(i["year"], i["id"]): i for i in items or []}
+
+    percent = round(100 * len(done) / len(cards)) if cards else 0
+    bar = round(percent / 10)
+    counts = [
+        (len(active), "in progress"),
+        (len(review), "in review"),
+        (len(blocked), "blocked"),
+        (len(ready), "ready"),
+        (waiting, "waiting"),
     ]
+    lines = [
+        f"**Project Axis — board `{BOARD}`**",
+        f"{'█' * bar}{'░' * (10 - bar)} "
+        + " · ".join(
+            [f"{len(done)}/{len(cards)} build cards done ({percent}%)"]
+            + [f"{n} {label}" for n, label in counts if n]
+        ),
+    ]
+    if tickets:
+        lines.append(f"Other tickets: {len(yours)} for you · {len(others)} waiting")
 
     def section(title: str, rows: list[str]) -> None:
         if rows:
             lines.extend(["", f"**{title}**", *rows])
 
-    section("In progress", [_line(c, prs) for c in active])
-    if prs is None:
-        section("PRs for you to review", ["• Could not read GitHub."])
-    else:
-        section("PRs for you to review", [_pr_line(p, board) for p in open_prs])
+    section("🟢 In progress", [_line(c, board, prs) for c in active])
+    rows = [_pr_line(p, board) for p in to_review]
+    rows += [_line(c, board) for c in review if c["id"] not in in_review]
+    section("👀 Awaiting your review", ["• Could not read GitHub."] if prs is None else rows)
     section(
-        "Blocked",
-        [f"{_line(c)}: {board['notes'].get(c['id'], 'no reason recorded')}" for c in blocked],
+        "⛔ Build blocked",
+        [
+            f"{_line(c, board)}\n    ↳ {board['notes'].get(c['id'], 'no reason recorded')}"
+            for c in blocked
+        ],
     )
-    section("Next", [_line(c) for c in ready])
-    section("Project tasks for you", [_line(c) for c in todo_owner])
+    rows = [_line(c, board) for c in ready[:MAX_NEXT]]
+    if len(ready) > MAX_NEXT:
+        rows.append(f"…and {len(ready) - MAX_NEXT} more")
+    section("⏭️ Up next", rows)
+    section("🙋 Tickets for you", [_ticket_line(c, board, open_items) for c in yours])
+    section(
+        "⏳ Tickets waiting on someone or something else",
+        [_ticket_line(c, board, open_items) for c in others],
+    )
     if items is None:
-        section("Open tax items", ["• Could not read the vault."])
+        section("⚠️ Tax items", ["• Could not read the vault, so tax topics are missing."])
     else:
-        rows = [f"• {i['year']} #{i['id']} {i['topic']}: {i['settled_by']}" for i in items]
-        mine = [r for r, i in zip(rows, items, strict=True) if "owner" in i["settled_by"].lower()]
-        section("Tax items for you to settle", mine)
-        section("Tax items waiting on something else", [r for r in rows if r not in mine])
+        section("⚠️ Board and vault disagree", _tax_mismatches(tickets, open_items))
+    now = time.time()
+    recent = sorted(done, key=lambda c: int(c.get("completed_at") or 0), reverse=True)
+    section(
+        "✅ Recently done",
+        [f"• {_name(c, board)} — {_ago(c['completed_at'], now)}" for c in recent[:MAX_RECENT]],
+    )
     if show_all:
-        for step in steps:
+        for step in (c for c in build if "." not in _step(c)):
             rows = [_tree_line(c, board, prs) for c in _children(step, board)]
             section(f"{step['title']}{_linked(step, prs)}", rows or [f"• {step['status']}"])
     else:
-        lines += ["", "`!axis all` for every card, `!axis 2` or `!axis 2.1` for one."]
+        lines += ["", "`!axis all` for every build card · `!axis 2.1` or `!axis <id>` for one"]
     return "\n".join(lines)
 
 
@@ -221,7 +322,7 @@ def render_card(board: dict, prs: list[dict] | None, key: str) -> str:
     if card is None:
         return "No such step or card. Try `!axis all`."
     children = _children(card, board)
-    lines = [f"**{card['title']}**{_linked(card, prs)}", f"`{card['id']}`, {card['status']}"]
+    lines = [f"**{_name(card, board)}**{_linked(card, prs)}", f"`{card['id']}`, {card['status']}"]
     if prs is None:
         lines.append("Could not read GitHub, so PRs are missing.")
     needs = [c for c in _open_needs(card, board) if c not in children]
