@@ -1,9 +1,9 @@
 """Keep the project-axis board, its PRs and Slack in step. Runs as a no-agent Hermes cron job.
 
 - Opens one Slack thread per build card, once the card is ready or has an open PR.
-- Posts in that thread when a PR opens, merges or closes, and marks the thread when the card is done.
+- Posts in that thread when a PR opens, merges or closes, and marks it when the card is done.
 - Starts the next build card, one at a time, and closes it once the owner has merged its PR.
-- Flags broken board rules and stuck cards in the channel, once each.
+- Flags broken board rules, stuck cards and failing checks on main in the channel, once each.
 
 It never merges a PR. `--dry-run` prints what it would do and sends, changes and saves nothing.
 Rules and install steps: docs/STATUS_COMMAND.md.
@@ -32,9 +32,12 @@ STATE = Path(__file__).resolve().parent / "state/axis_board_gatekeeper.json"
 STARTED = ("ready", "running", "review")
 ALERT_AFTER = 5  # failed runs in a row before the channel hears about it
 SENDING = "sending"
-WORKER = "axis"  # Hermes starts an agent on a ready card once this profile is its assignee
+# Hermes starts an agent on a ready card once this profile is its assignee.
+WORKER = "axis"
+REPO = "mohitgulla/Project-Axis"
 BY_HAND = re.compile(r"^Start: by hand\b", re.IGNORECASE | re.MULTILINE)
-INSTRUCTIONS = """How to work on this card. These rules replace the general advice on finishing a card.
+INSTRUCTIONS = """How to work on this card. These rules replace the general advice on finishing \
+a card.
 - Work in a fresh clone inside your workspace: `gh repo clone mohitgulla/Project-Axis`, then \
 `git config core.hooksPath .githooks`. Do not work in ~/GitHub/Project-Axis.
 - Follow AGENTS.md and docs/PLAN.md. `uv` is in ~/.hermes/tools/uv-*/.
@@ -73,6 +76,32 @@ def load_board() -> dict:
     finally:
         conn.close()
     return {"cards": [dict(c) for c in cards], "needs": needs, "notes": notes}
+
+
+def load_runs() -> list[dict]:
+    """The latest check runs on main, newest first."""
+    fields = "workflowName,status,conclusion,url"
+    command = ["gh", "run", "list", "--repo", REPO, "--branch", "main", "--limit", "50"]
+    done = subprocess.run(
+        [*command, "--json", fields], check=False, capture_output=True, text=True, timeout=60
+    )
+    if done.returncode:
+        raise RuntimeError("could not read the check runs from GitHub")
+    return json.loads(done.stdout)
+
+
+def find_failing_checks(runs: list[dict]) -> dict[str, str]:
+    """One problem for each workflow whose newest finished run on main did not pass."""
+    newest: dict[str, dict] = {}
+    for run in runs:
+        if run["status"] == "completed" and run["conclusion"] not in ("cancelled", "skipped"):
+            newest.setdefault(run["workflowName"], run)
+    return {
+        f"main:{name}": f"The `{escape(name)}` check is failing on main: "
+        f"<{run['url']}|latest run>. Fix it before merging anything else."
+        for name, run in newest.items()
+        if run["conclusion"] != "success"
+    }
 
 
 def kanban(*args: str) -> None:
@@ -231,13 +260,13 @@ class Gatekeeper:
             raise
         self.save(self.state)
 
-    def run(self, board: dict, prs: list[dict]) -> None:
+    def run(self, board: dict, prs: list[dict], runs: list[dict]) -> None:
         self.finish_merged(board, prs)
         for card in board["cards"]:
             if card["tenant"] != self.ax.OWNER and not self.ax._children(card, board):
                 mine = [p for p in prs if card["id"] in self.ax._card_ids(p)]
                 self.card(card, sorted(mine, key=lambda p: p["number"]))
-        problems = find_problems(board, prs, self.ax)
+        problems = find_problems(board, prs, self.ax) | find_failing_checks(runs)
         for key in [k for k in self.state["flags"] if k not in problems]:
             del self.state["flags"][key]  # fixed, so flag it again if it comes back
         for key, text in problems.items():
@@ -327,7 +356,7 @@ def check(state: dict, save, send, change) -> None:
     prs = ax.load_prs()
     if prs is None:
         raise RuntimeError("could not read GitHub")
-    Gatekeeper(state, save, send, ax, change).run(load_board(), prs)
+    Gatekeeper(state, save, send, ax, change).run(load_board(), prs, load_runs())
 
 
 def dry_run() -> None:

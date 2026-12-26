@@ -76,15 +76,6 @@ _STOCK_SIDE = {
     ("OEXCS", "Put"): "Sell",
 }
 
-SCHEMA = """CREATE TABLE IF NOT EXISTS activity_event (
-    activity_id INTEGER PRIMARY KEY REFERENCES activity (id),
-    kind TEXT NOT NULL,
-    income TEXT NOT NULL CHECK (income IN ('taxable', 'not_taxable', 'none')),
-    quantity_change TEXT,
-    partner_id INTEGER UNIQUE REFERENCES activity (id),
-    open_reason TEXT NOT NULL
-) STRICT"""
-
 
 @dataclass
 class Event:
@@ -228,7 +219,6 @@ def _write(conn: sqlite3.Connection, events: list[Event]) -> None:
     rows = sorted(
         (e.id, e.kind, e.income, e.quantity_change, e.partner, e.open_reason) for e in events
     )
-    conn.execute(SCHEMA)
     if conn.execute("SELECT * FROM activity_event ORDER BY activity_id").fetchall() != rows:
         conn.execute("DELETE FROM activity_event")
         conn.executemany("INSERT INTO activity_event VALUES (?, ?, ?, ?, ?, ?)", rows)

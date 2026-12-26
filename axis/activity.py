@@ -50,39 +50,6 @@ _ACCOUNT_TYPE = re.compile(r"(individual|managed|ira)\b", re.IGNORECASE)
 _CUSIP = re.compile(r"(\bCUSIP:? *)([0-9A-Z]{8}[0-9])(?![0-9A-Za-z])")
 _LONG_NUMBER = re.compile(r"(?<![0-9])(?<![0-9]\.)[0-9]{3,}([0-9]{4})(?![0-9])")
 
-SCHEMA = (
-    """CREATE TABLE IF NOT EXISTS activity_file (
-        id INTEGER PRIMARY KEY,
-        sha256 TEXT NOT NULL UNIQUE,
-        path TEXT NOT NULL,
-        account TEXT NOT NULL CHECK (length(account) = 4)
-    ) STRICT""",
-    """CREATE TABLE IF NOT EXISTS activity (
-        id INTEGER PRIMARY KEY,
-        account TEXT NOT NULL CHECK (length(account) = 4),
-        activity_date TEXT NOT NULL,
-        process_date TEXT NOT NULL,
-        settle_date TEXT NOT NULL,
-        instrument TEXT NOT NULL,
-        description TEXT NOT NULL,
-        trans_code TEXT NOT NULL,
-        quantity TEXT,
-        quantity_suffix TEXT NOT NULL,
-        price TEXT,
-        amount TEXT,
-        row_key TEXT NOT NULL,
-        occurrence INTEGER NOT NULL,
-        UNIQUE (account, row_key, occurrence)
-    ) STRICT""",
-    """CREATE TABLE IF NOT EXISTS activity_source (
-        file_id INTEGER NOT NULL REFERENCES activity_file (id),
-        row_number INTEGER NOT NULL,
-        activity_id INTEGER NOT NULL REFERENCES activity (id),
-        PRIMARY KEY (file_id, row_number),
-        UNIQUE (file_id, activity_id)
-    ) STRICT""",
-)
-
 
 @dataclass(frozen=True)
 class Row:
@@ -331,8 +298,6 @@ def import_activity(vault: Path) -> list[str]:
 
     lines = []
     with transaction(vault) as conn:
-        for statement in SCHEMA:
-            conn.execute(statement)
         for export in exports:
             added = _load(conn, export)
             if _stored_rows(conn, export) != export.rows:

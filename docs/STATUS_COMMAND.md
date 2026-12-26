@@ -38,6 +38,7 @@ The owner's merge is the gate. The gatekeeper starts one build card at a time, h
 - Opens one thread per build card, once the card is ready or has an open PR. Step cards and owner tasks get none.
 - Posts in the thread when a PR opens, merges or closes, and marks the thread when the card is done.
 - Flags once: a PR with no card, a card marked done with an open PR, a PR whose card still needs other cards, a card with an assignee that should not start on its own, and a started card that is stuck.
+- Flags a check that is failing on `main`, once per failure.
 - Never merges a PR. It changes the board only to start and close cards. It sees PRs in this repo only, so Arc PRs do not appear.
 - After five failed runs in a row it says so once.
 
