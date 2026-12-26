@@ -332,6 +332,7 @@ def test_dry_run_changes_nothing(gk, board, monkeypatch, capsys):
     monkeypatch.setattr(plugin, "load_prs", list)
     monkeypatch.setattr(gk, "load_plugin", lambda: plugin)
     monkeypatch.setattr(gk, "load_board", lambda: board)
+    monkeypatch.setattr(gk, "load_runs", list)
     monkeypatch.setattr(gk, "kanban", None)
     monkeypatch.setattr(gk, "slack", None)
     gk.dry_run()
