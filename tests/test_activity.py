@@ -31,7 +31,7 @@ def export(*rows, tail=([""], [""] * 9 + ["Made-up disclaimer."])):
 def vault(tmp_path, monkeypatch):
     path = tmp_path / "vault"
     path.mkdir(mode=0o700)
-    (path / "accounts.csv").write_text("last4,name\n1111,One\n0222,Two\n")
+    (path / "accounts.csv").write_text("last4,type\n1111,individual\n0222,IRA\n")
     monkeypatch.setenv(ENV_VAR, str(path))
     return path
 
@@ -77,7 +77,12 @@ def test_unreadable_numbers(text):
 
 
 def test_every_row_is_kept_with_its_source(vault):
-    add(vault, export(row(), row(code="ACH", qty="", price=""), row(code="OEXP", qty="3S"), row()))
+    add(
+        vault,
+        export(
+            row(), row(code="ACH", qty="", price=""), row(code="OEXP", qty="3S", amount=""), row()
+        ),
+    )
     lines = import_activity(vault)
     assert query(
         vault,
@@ -86,7 +91,7 @@ def test_every_row_is_kept_with_its_source(vault):
     ) == [
         (1, "Buy", "10", "", "1.5", "-15", 1),
         (2, "ACH", None, "", None, "-15", 1),
-        (3, "OEXP", "3", "S", "1.5", "-15", 1),
+        (3, "OEXP", "3", "S", "1.5", None, 1),
         (4, "Buy", "10", "", "1.5", "-15", 2),
     ]
     assert query(vault, "SELECT path, account, length(sha256) FROM activity_file") == [

@@ -6,6 +6,7 @@ Tables:
 - `activity_file`: each file loaded, with its hash and account.
 - `activity`: each real event once. Identical rows are kept apart by `occurrence`.
 - `activity_source`: every row of every file, pointing at its event.
+- `activity_event`: what each non-trade row means, and its pair. See `axis.events`.
 
 Amounts are stored as decimal text and dates as YYYY-MM-DD. Errors and the summary never
 show a value from a file.
@@ -24,7 +25,8 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from axis.db import transaction
+from axis.db import ImportStopped, transaction
+from axis.events import build_events
 from axis.mask import mask_text
 from axis.vault import VaultError, open_vault
 
@@ -44,6 +46,7 @@ _FILE_NAME = re.compile(re.escape(FILE_PREFIX) + r".+-([0-9]{4})_[^/]+\.csv", re
 _NUMBER = re.compile(r"\$?((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)")
 _DATE = re.compile(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}")
 _LAST4 = re.compile(r"[0-9]{4}")
+_ACCOUNT_TYPE = re.compile(r"(individual|managed|ira)\b", re.IGNORECASE)
 _CUSIP = re.compile(r"(\bCUSIP:? *)([0-9A-Z]{8}[0-9])(?![0-9A-Za-z])")
 _LONG_NUMBER = re.compile(r"(?<![0-9])(?<![0-9]\.)[0-9]{3,}([0-9]{4})(?![0-9])")
 
@@ -79,10 +82,6 @@ SCHEMA = (
         UNIQUE (file_id, activity_id)
     ) STRICT""",
 )
-
-
-class ImportStopped(RuntimeError):
-    """The files cannot be loaded safely. The message holds no value from a file."""
 
 
 @dataclass(frozen=True)
@@ -218,16 +217,19 @@ def parse_file(name: str, data: bytes) -> ActivityFile | None:
     return ActivityFile(shown, hashlib.sha256(data).hexdigest(), match[1], rows)
 
 
-def tracked_accounts(vault: Path) -> list[str]:
-    """Return the last four digits of every account in the vault's list."""
+def tracked_accounts(vault: Path) -> dict[str, bool]:
+    """Return the last four digits of every account in the vault's list, and if it is an IRA."""
     try:
         with open(vault / "accounts.csv", encoding="utf-8-sig", newline="") as file:
-            accounts = [row["last4"] for row in csv.DictReader(file)]
+            accounts = {row["last4"]: row["type"] or "" for row in csv.DictReader(file)}
     except (OSError, KeyError):
-        raise ImportStopped("accounts.csv is missing or has no last4 column") from None
+        raise ImportStopped("accounts.csv is missing or has no last4 or type column") from None
     if not accounts or not all(_LAST4.fullmatch(account or "") for account in accounts):
         raise ImportStopped("accounts.csv: last4 must be four digits")
-    return accounts
+    types = {account: _ACCOUNT_TYPE.match(text.strip()) for account, text in accounts.items()}
+    if not all(types.values()):
+        raise ImportStopped("accounts.csv: type must start with individual, managed or IRA")
+    return {account: match[0].lower() == "ira" for account, match in types.items()}
 
 
 def read_exports(vault: Path) -> tuple[list[ActivityFile], list[str]]:
@@ -359,6 +361,8 @@ def import_activity(vault: Path) -> list[str]:
             f"CHECK account ..{account}: {count} events differ between overlapping files"
             for account, count in sorted(_overlap_differences(conn).items())
         ]
+        iras = {account for account, is_ira in accounts.items() if is_ira}
+        lines += build_events(conn, accounts, iras)
     return lines
 
 

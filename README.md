@@ -7,7 +7,7 @@ This repo holds code, rules and made-up test data only. Personal files live outs
     make setup    # turns on the pre-commit check and installs dependencies
     make check    # lint, tests and the private-data check
 
-Load the Robinhood activity CSVs into the vault database. It is safe to run again, and prints counts and dates only:
+Load the Robinhood activity CSVs into the vault database. It is safe to run again. It prints counts, dates and every event that is still open with the reason. It never prints amounts or tickers:
 
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.activity
 
