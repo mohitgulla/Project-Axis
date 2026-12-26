@@ -31,13 +31,14 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 | Option expiries and assignments | activity CSVs | MCP trade history |
 | Short or long term on closes | lots rebuilt from orders and CSVs | 1099-B |
 | Crypto closes | MCP crypto trade history and orders | 1099-DA |
-| Dividends and interest | activity CSVs (CDIV and INT rows) | 1099-DIV, 1099-INT |
+| Dividends, interest and other income | activity CSVs, by type (`axis/events.py`) | 1099-DIV, 1099-INT, 1099-MISC |
 | Wash sales | Axis matching, starting from the vault's list | 1099-B box 1g (same account only) |
 | Employer stock sales and vests | CSVs extracted from the plan reports | 1099-B |
 | 1099s | added to the vault by the owner | none |
 
 - MCP realized P&L is raw. It does not adjust for wash sales.
-- The activity CSVs hold no crypto rows.
+- The activity CSVs hold no crypto rows. Event contracts show only as cash moved in or out.
+- An activity type that is not in `axis/events.py` stops the import. Add it there with its meaning.
 - Report the combined taxable total until per-account differences from share transfers are traced.
 
 ## 5. Wash-sale rules

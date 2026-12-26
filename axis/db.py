@@ -9,6 +9,10 @@ from pathlib import Path
 DB_NAME = "axis.db"
 
 
+class ImportStopped(RuntimeError):
+    """The files cannot be loaded safely. The message holds no value from a file."""
+
+
 def db_path(vault: Path) -> Path:
     return vault / "db" / DB_NAME
 
