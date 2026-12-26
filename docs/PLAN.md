@@ -80,7 +80,10 @@ Safeguards:
 ## 8. Robinhood safety
 - Axis gets its own client with a fixed list of read tools. Everything else is refused before any network call.
 - Robinhood offers no read-only login, so that list is the only barrier. Tests must cover it.
-- Before the first Axis login, confirm it does not end Arc's session or trip Arc's check for other Robinhood clients.
+- Axis signs in as its own client, `project-axis`. The login is `~/.axis/robinhood/login.json`, open only to the owner's Mac user. The owner signs in, while Arc is not trading.
+- A refresh token works once. Refreshes hold a lock across processes and save the new pair before releasing it. A rejected refresh stops everything until the owner signs in again.
+- Arc's check for other Robinhood clients reads agent config files. Never add Robinhood's server to one.
+- After any change to the login, check that both Axis and Arc can still read accounts, before and after each refreshes.
 - Banking and credit card tools are not on the list.
 - `docs/robinhood_read_tools.json` describes each allowed tool and its inputs, as Robinhood listed them on 2026-12-25. Refresh it when building the client.
 
