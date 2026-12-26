@@ -21,8 +21,23 @@ The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on t
 - `!axis` reads PRs from GitHub and shows them on their card. The card is in progress while a PR is open.
 - After the merge: `hermes kanban --board project-axis complete <id> --summary "PR <number>: ..."`. Close the card only when all its work is merged.
 
+## Gatekeeper
+`hermes/scripts/axis_board_gatekeeper.py` runs on a schedule, without a model, and posts in `#project-axis` only when something changed.
+- Opens one thread per build card, once the card is ready or has an open PR. Step cards and owner tasks get none.
+- Posts in the thread when a PR opens, merges or closes, and marks the thread when the card is done.
+- Flags once: a PR with no card, a card marked done with an open PR, a PR whose card still needs other cards, and a card with an assignee.
+- Never changes the board or merges a PR. It sees PRs in this repo only, so Arc PRs do not appear.
+- After five failed runs in a row it says so once.
+
 ## Install or update
 The plugin belongs to the `axis` profile, so it works only in channels routed to that profile.
 
     cp -R hermes/plugins/axis-status ~/.hermes/profiles/axis/plugins/
     hermes -p axis plugins enable axis-status --no-allow-tool-override
+
+The gatekeeper uses the plugin's code, so install the plugin first. Try it with `--dry-run`, which sends nothing:
+
+    mkdir -p ~/.hermes/profiles/axis/scripts
+    cp hermes/scripts/axis_board_gatekeeper.py ~/.hermes/profiles/axis/scripts/
+    python3 ~/.hermes/profiles/axis/scripts/axis_board_gatekeeper.py --dry-run
+    hermes -p axis cron create "every 2m" --name axis-board-gatekeeper --script axis_board_gatekeeper.py --no-agent --deliver slack:C0CV89Q5F39
