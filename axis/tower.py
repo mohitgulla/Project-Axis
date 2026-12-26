@@ -1,14 +1,20 @@
 """Serve Axis Tower on this Mac: the built web app and a read-only API.
 
-    uv run python -m axis.tower
+    uv run python -m axis.tower                # this Mac only, http://127.0.0.1:4190
+    uv run python -m axis.tower --tailscale    # the owner's Tailscale devices only
 
-It answers GET only and listens on 127.0.0.1 only. For now every tab gets made-up data from
-`axis.tower_sample`; nothing here opens the vault.
+It answers GET only. It listens on 127.0.0.1 or on this Mac's Tailscale address, never on the
+local network or the internet. For now every tab gets made-up data from `axis.tower_sample`;
+nothing here opens the vault.
 """
 
 import argparse
+import ipaddress
 import json
 import mimetypes
+import os
+import shutil
+import subprocess
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,9 +27,8 @@ HOST = "127.0.0.1"
 PORT = 4190
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
-# Names a browser on this Mac may use. Any other Host header is refused, so a website cannot
-# point its own name at this server and read the answers.
-HOST_NAMES = {"127.0.0.1", "localhost"}
+TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
 HEADERS = {
     "Content-Security-Policy": (
@@ -37,13 +42,48 @@ HEADERS = {
 TYPES = {".js": "text/javascript", ".webmanifest": "application/manifest+json"}
 
 
+class AddressError(RuntimeError):
+    """There is no safe address to listen on."""
+
+
+def on_tailscale(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(address) in TAILSCALE_NET
+    except ValueError:
+        return False
+
+
+def tailscale_address() -> str:
+    """Return this Mac's Tailscale address, or raise. There is no fallback to a wider one."""
+    cli = shutil.which("tailscale") or TAILSCALE_APP
+    try:
+        result = subprocess.run(
+            [cli, "ip", "-4"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            # Without this the Mac app tries to open its window when a service calls it.
+            env={**os.environ, "TAILSCALE_BE_CLI": "1"},
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AddressError("Tailscale did not answer") from error
+    found = [a for a in result.stdout.split() if on_tailscale(a)]
+    if result.returncode or not found:
+        raise AddressError("this Mac has no Tailscale address; is Tailscale on?")
+    return found[0]
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "axis-tower"
     sys_version = ""
     dist = DIST
+    # Any other Host header is refused, so a website cannot point its own name at this server
+    # and read the answers.
+    host_names = frozenset({HOST, "localhost"})
 
     def do_GET(self) -> None:
-        if self.headers.get("Host", "").rsplit(":", 1)[0] not in HOST_NAMES:
+        if self.headers.get("Host", "").rsplit(":", 1)[0] not in self.host_names:
             return self.send_problem(HTTPStatus.FORBIDDEN, "unknown host name")
         path = unquote(urlsplit(self.path).path)
         if path == "/api" or path.startswith("/api/"):
@@ -111,20 +151,44 @@ class Handler(BaseHTTPRequestHandler):
         """Keep no record of what was opened."""
 
 
-def make_server(port: int = PORT, dist: Path = DIST) -> ThreadingHTTPServer:
-    """Return a server bound to this Mac only. There is no option for another address."""
-    return ThreadingHTTPServer((HOST, port), type("TowerHandler", (Handler,), {"dist": dist}))
+class TailscaleServer(ThreadingHTTPServer):
+    def verify_request(self, request: object, client_address: tuple[str, int]) -> bool:
+        """Drop callers from outside Tailscale before reading their request.
+
+        The address alone is not enough: macOS also accepts a packet for its Tailscale address
+        that arrives over Wi-Fi or Ethernet.
+        """
+        return on_tailscale(client_address[0])
+
+
+def make_server(port: int = PORT, dist: Path = DIST, host: str = HOST) -> ThreadingHTTPServer:
+    """Return a server on 127.0.0.1 or a Tailscale address. Any other address is refused."""
+    if host == HOST:
+        return ThreadingHTTPServer((host, port), type("TowerHandler", (Handler,), {"dist": dist}))
+    if not on_tailscale(host):
+        raise AddressError("Axis Tower listens on 127.0.0.1 or a Tailscale address only")
+    names = {"dist": dist, "host_names": frozenset({host})}
+    return TailscaleServer((host, port), type("TowerHandler", (Handler,), names))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="axis.tower", description="Serve Axis Tower.")
     parser.add_argument("--port", type=int, default=PORT)
-    port = parser.parse_args().port
+    parser.add_argument(
+        "--tailscale", action="store_true", help="listen on this Mac's Tailscale address instead"
+    )
+    args = parser.parse_args()
     if not (DIST / "index.html").is_file():
         print("The web app is not built. Run `make web`.", file=sys.stderr)
         return 1
-    with make_server(port) as server:
-        print(f"Axis Tower: http://{HOST}:{port}", flush=True)
+    try:
+        host = tailscale_address() if args.tailscale else HOST
+        server = make_server(args.port, host=host)
+    except (AddressError, OSError) as error:
+        print(f"Axis Tower did not start: {error}", file=sys.stderr)
+        return 1
+    with server:
+        print(f"Axis Tower: http://{host}:{args.port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
