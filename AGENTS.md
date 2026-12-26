@@ -1,6 +1,6 @@
 # Project Axis: agent rules
 
-Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and open tax items are in `$AXIS_DATA_DIR/TAX_2026_NOTES.md`.
+Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and open tax items are in the vault: start with `$AXIS_DATA_DIR/README.md`, then `tax/<year>/README.md`.
 
 ## Private data
 - Never put real figures, holdings, account numbers or personal files in this repo, a commit message, a PR or an issue. Tests use made-up data.
