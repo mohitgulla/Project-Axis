@@ -1,6 +1,6 @@
 """Serve Axis Tower on this Mac: the built web app and a read-only API.
 
-    uv run python -m axis.tower                # this Mac only, http://127.0.0.1:4190
+    uv run python -m axis.tower                # this Mac only, http://127.0.0.1:4004
     uv run python -m axis.tower --tailscale    # the owner's Tailscale devices only
 
 It answers GET only. It listens on 127.0.0.1 or on this Mac's Tailscale address, never on the
@@ -24,10 +24,12 @@ from urllib.parse import unquote, urlsplit
 from axis.tower_sample import TABS
 
 HOST = "127.0.0.1"
-PORT = 4190
+PORT = 4004
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+# This Mac's Tailscale name. It has no dot, so no website can own it.
+TAILSCALE_NAME = "mac-mini"
 TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
 HEADERS = {
@@ -167,7 +169,7 @@ def make_server(port: int = PORT, dist: Path = DIST, host: str = HOST) -> Thread
         return ThreadingHTTPServer((host, port), type("TowerHandler", (Handler,), {"dist": dist}))
     if not on_tailscale(host):
         raise AddressError("Axis Tower listens on 127.0.0.1 or a Tailscale address only")
-    names = {"dist": dist, "host_names": frozenset({host})}
+    names = {"dist": dist, "host_names": frozenset({host, TAILSCALE_NAME})}
     return TailscaleServer((host, port), type("TowerHandler", (Handler,), names))
 
 

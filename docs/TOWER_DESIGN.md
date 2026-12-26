@@ -57,7 +57,7 @@ A 260 px sidebar with the five tabs. Cards sit in two columns with a 40 px gap; 
 - The app asks again every 60 seconds (30 or 120 in Settings), pauses while hidden and refreshes on return.
 - Each data card shows its age beside the title. Past three times its normal interval it turns orange and reads `stale`. Tap it for the exact time.
 - If the server stops answering, the last figures stay and the header says `Not updating`.
-- The server listens on 127.0.0.1, or with `--tailscale` on the Tailscale address, where it also drops callers from outside Tailscale. It answers GET only and refuses unknown host names. Its content policy blocks scripts, fonts and requests from anywhere else.
+- The server listens on 127.0.0.1, or with `--tailscale` on the Tailscale address, where it also drops callers from outside Tailscale. It answers GET only and refuses host names other than its own address and, on Tailscale, `mac-mini`. Its content policy blocks scripts, fonts and requests from anywhere else.
 
 ## 8. Details
 - Card titles in Title Case. Explanations on a card are one line; anything longer goes in an `InfoTip`, two short sentences at most.
