@@ -37,6 +37,7 @@ MAX_RECENT = 5
 CARD_ID = re.compile(r"\bt_[0-9a-f]{8}")
 CARD_LINE = re.compile(r"^\s*cards?:(.*)$", re.IGNORECASE | re.MULTILINE)
 STEP = re.compile(r"Step (\d+(?:\.\d+)?) · ")
+BY_HAND = re.compile(r"^Start: by hand\b[,:]?[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
 TAX = re.compile(r"Tax (\d{4}) #(\w+) · ")
 COMMAND = re.compile(r"^(?:\s*<@[A-Z0-9]+>)*\s*!axis(?=\s|$)(.*)$", re.IGNORECASE | re.DOTALL)
 
@@ -124,6 +125,20 @@ def _step(card: dict) -> str:
     """ "2.1" for "Step 2.1 · Import", or "" for a card that is not a build step."""
     match = STEP.match(card["title"])
     return match[1] if match else ""
+
+
+def step_order(card: dict) -> tuple:
+    """Sorts 2.2 before 2.10 before 10.1, with cards that have no step number last."""
+    step = _step(card)
+    return (not step, [int(n) for n in step.split(".") if n], card["title"])
+
+
+def held_reason(card: dict, board: dict) -> str:
+    """Why a card marked `Start: by hand` is waiting: its latest note, or the reason on it."""
+    match = BY_HAND.search(card["body"] or "")
+    if not match:
+        return ""
+    return board["notes"].get(card["id"]) or match[1].strip() or "no reason recorded"
 
 
 def _children(card: dict, board: dict) -> list[dict]:
@@ -244,8 +259,10 @@ def render(
     ]
     rest = [c for c in left if c not in review and c not in active]
     blocked = [c for c in rest if c["status"] == "blocked"]
-    ready = [c for c in rest if c not in blocked and not _open_needs(c, board)]
-    waiting = len(rest) - len(blocked) - len(ready)
+    startable = [c for c in rest if c not in blocked and not _open_needs(c, board)]
+    held = [c for c in startable if held_reason(c, board)]
+    ready = [c for c in startable if c not in held]
+    waiting = len(rest) - len(blocked) - len(startable)
 
     tickets = [c for c in board["cards"] if c["tenant"] == OWNER and c["status"] != "done"]
     yours = [c for c in tickets if c["status"] != "blocked" and not _open_needs(c, board)]
@@ -258,6 +275,7 @@ def render(
         (len(active), "in progress"),
         (len(review), "in review"),
         (len(blocked), "blocked"),
+        (len(held), "held"),
         (len(ready), "ready"),
         (waiting, "waiting"),
     ]
@@ -286,6 +304,10 @@ def render(
             f"{_line(c, board)}\n    ↳ {board['notes'].get(c['id'], 'no reason recorded')}"
             for c in blocked
         ],
+    )
+    section(
+        "✋ Held: will not start on its own",
+        [f"{_line(c, board, prs)}\n    ↳ {held_reason(c, board)}" for c in held],
     )
     rows = [_line(c, board) for c in ready[:MAX_NEXT]]
     if len(ready) > MAX_NEXT:

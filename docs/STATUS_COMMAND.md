@@ -13,7 +13,8 @@ It only reads. Every row is a card on the board. Tax tickets take their topic an
 The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on the `project-axis` Hermes board.
 - Title cards `Step 2.1 · Name`, so they group under step 2. A step closes after its cards.
 - Leave cards unassigned. Hermes starts an agent on any ready card that has an assignee, and the gatekeeper sets it when it is a card's turn.
-- Add a line `Start: by hand, <reason>` to a card that needs the owner, or that someone is working on outside the queue. The gatekeeper never starts it.
+- Add a line `Start: by hand, <reason>` to a card that needs the owner, or that someone is working on outside the queue. The gatekeeper never starts it. Once it is ready, `!axis` lists it as held with its latest comment or that reason, and the gatekeeper asks the owner once.
+- When the owner has answered, add the answers to the card and remove the line, and the card starts on its own. To work on it by hand instead, claim it, so it shows as in progress and holds the queue: `hermes kanban --board project-axis claim <id> --ttl 604800`.
 - Set the tenant on every new card: `build` for build work, `owner` for everything else. Without one, a card copies its parent's.
 - `owner` tickets never count in build progress. Make one `ready` when the owner can act now, or `blocked` with a comment that reads well after "waiting on". Link it to a build card only if that card really cannot finish without it.
 - Never put figures, holdings or account numbers on a card.
@@ -35,7 +36,9 @@ The owner's approval is the gate: he merges the PR, or replies "Approved" in its
 
 ## Gatekeeper
 `hermes/scripts/axis_board_gatekeeper.py` runs on a schedule, without a model, and posts in `#project-axis` only when something changed.
-- Opens one thread per build card, once the card is ready or has an open PR. Step cards and owner tasks get none.
+- Opens one thread per unfinished build card as soon as the card is on the board, so planned work is visible up front. Step cards that have cards under them and owner tasks get none.
+- Posts one short update in the channel when tickets are added, a card starts or is done, or a PR opens, merges or closes.
+- Asks the owner once about a held card: a flag in the channel, and the card's text in its thread.
 - Posts in the thread when a PR opens, merges or closes, and marks the thread when the card is done.
 - Flags once: a PR with no card, a card marked done with an open PR, a PR whose card still needs other cards, a card with an assignee that should not start on its own, and a started card that is stuck.
 - Flags a check that is failing on `main`, once per failure.

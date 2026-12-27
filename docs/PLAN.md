@@ -166,3 +166,4 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 15 | 2026-12-26 | Copilot covers every account except one foreign bank deposit, kept by hand in the vault's `manual_accounts.csv` | the owner named the only account it does not cover |
 | 16 | 2026-12-26 | Unvested shares stay out of net worth | they are not the owner's until they vest; a separate projection may use them |
 | 17 | 2026-12-26 | The daily pull may use Copilot's read-only transactions tool, and no other new tool | it separates money added from market change; the owner knows the answers pass through the AI provider |
+| 18 | 2026-12-27 | Every planned build card gets its Slack thread up front, and the gatekeeper posts board changes in the channel | the owner wants to see planned work and progress the way Arc's board shows them |
