@@ -9,7 +9,7 @@ const SIZES = [
 ] as const;
 const THEMES = ["dark", "light"] as const;
 const TABS = [
-  { path: "/", name: "Net Worth", slug: "net-worth", sample: true },
+  { path: "/", name: "Net Worth", slug: "net-worth", sample: false }, // reads the vault; more in net-worth.spec.ts
   { path: "/investments", name: "Investments", slug: "investments", sample: true },
   { path: "/taxes", name: "Taxes", slug: "taxes", sample: false }, // reads the vault; more in taxes.spec.ts
   { path: "/credit-cards", name: "Credit Cards", slug: "credit-cards", sample: true },

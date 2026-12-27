@@ -64,6 +64,7 @@ The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's
 - `reports/<year>/`: generated reports.
 - `README.md`: map of the vault.
 - `accounts.csv`: tracked accounts and how each one counts.
+- `manual_accounts.csv`: balances no feed covers, in their own currency, with the exchange rate and its date.
 - `tax/<year>/`: one tax year's estimate, open items and reconciliation, with the same file names each year.
 - `tax/dont_buy_until.csv`: open wash-sale windows across years.
 
@@ -137,6 +138,7 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 - Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
 - `uv run python -m axis.copilot` makes one pull: four named read tools, no other connector, and no shell, file or web tools. It saves a new dated snapshot whole or nothing. `python -m axis.copilot_snapshot OLD NEW` compares two. Adding a tool needs the owner's approval.
 - The pull runs every day at 5:00 am Pacific as a Hermes cron job, from its own copy in `~/.axis/copilot`. It posts in `#project-axis` only when a pull fails, the sign-in has expired, or the balances do not add up to net worth. A failed pull keeps the last good snapshot.
+- The Net Worth tab shows the latest Copilot snapshot plus `manual_accounts.csv`, from 2025-01-01 on. Its rules and the account types it knows are in `axis/tower_net_worth.py`; an account type with no group is an error. A hand-kept account counts at the exchange rate in its row, as the same dollar amount on every day of the history. The app fetches no rates.
 - The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. Until step 10.3 it shows the estimate files already in the vault, unchanged. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
 
@@ -158,3 +160,6 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 11 | 2026-12-26 | Axis Tower may show real figures over Tailscale without a login | only the owner's iPhone and the Mac mini are on the network |
 | 12 | 2026-12-26 | A tax value that is not published yet is marked missing, and a return that needs it is not calculated | last year's value would look like a real figure |
 | 13 | 2026-12-26 | The daily Copilot pull does not warn about a large change in net worth | the owner chose no warning when asked |
+| 14 | 2026-12-26 | The Net Worth chart and every range start on 2025-01-01 | the owner's choice; earlier Copilot history is not shown |
+| 15 | 2026-12-26 | Copilot covers every account except one foreign bank deposit, kept by hand in the vault's `manual_accounts.csv` | the owner named the only account it does not cover |
+| 16 | 2026-12-26 | Unvested shares stay out of net worth | they are not the owner's until they vest; a separate projection may use them |

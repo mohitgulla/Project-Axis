@@ -33,34 +33,6 @@ def _shares(rows: list[tuple[str, int]]) -> list[dict[str, object]]:
     ]
 
 
-def net_worth() -> dict[str, object]:
-    assets = [("Investments", 60_000), ("Cash", 25_000), ("Retirement", 15_000)]
-    debts = [("Credit cards", 2_000), ("Car loan", 8_000)]
-    months = [80, 81, 83, 82, 84, 85, 84, 86, 87, 88, 88, 90]
-    history = [
-        {"at": f"2030-{month:02}-28T21:00:00Z", "value": Decimal(value * 1000)}
-        for month, value in enumerate(months, 1)
-    ]
-    start, end = months[0] * 1000, months[-1] * 1000
-    return _tab(
-        2,
-        total=Decimal(sum(v for _, v in assets) - sum(v for _, v in debts)),
-        start=Decimal(start),
-        change=_ratio(end - start, start),
-        history=history,
-        assets=_shares(assets),
-        debts=_shares(debts),
-        accounts=[
-            {"name": name, "last4": last4, "kind": kind, "value": Decimal(value)}
-            for name, last4, kind, value in [
-                ("Sample Brokerage", "0001", "Taxable", 60_000),
-                ("Sample Checking", "0002", "Cash", 25_000),
-                ("Sample Roth IRA", "0003", "Retirement", 15_000),
-            ]
-        ],
-    )
-
-
 def investments() -> dict[str, object]:
     categories = [("Stock funds", 45_000), ("Single stocks", 18_000), ("Bonds", 12_000)]
     holdings = [
@@ -133,7 +105,6 @@ def ops() -> dict[str, object]:
 
 
 TABS: dict[str, Callable[[], dict[str, object]]] = {
-    "net-worth": net_worth,
     "investments": investments,
     "credit-cards": credit_cards,
     "ops": ops,

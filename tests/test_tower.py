@@ -52,10 +52,6 @@ def test_each_tab_is_labelled_sample_data(ask, tab):
 
 
 def test_sample_totals_add_up():
-    worth = TABS["net-worth"]()
-    parts = sum(a["value"] for a in worth["assets"]) - sum(d["value"] for d in worth["debts"])
-    assert worth["total"] == parts == worth["history"][-1]["value"]
-    assert sum(a["value"] for a in worth["accounts"]) == sum(a["value"] for a in worth["assets"])
     invested = TABS["investments"]()
     assert invested["total"] == sum(h["value"] for h in invested["holdings"])
     assert invested["total"] == sum(c["value"] for c in invested["categories"])
@@ -69,6 +65,23 @@ def test_taxes_come_from_the_vault(ask, tmp_path, monkeypatch):
     assert response.getheader("Cache-Control") == "no-store"
     assert data["sample"] is False
     assert data["years"][0]["summary"]["totals"][0]["amount"] == "-8000"
+
+
+def test_net_worth_comes_from_the_vault(ask, tmp_path, monkeypatch):
+    monkeypatch.setenv(vault.ENV_VAR, str(build(tmp_path / "vault")))
+    data = json.loads(ask("/api/net-worth")[1])
+    assert (data["sample"], data["problem"], data["as_of"]) == (False, None, "2026-01-05")
+    assert data["total"] == "102500.25"
+
+
+def test_net_worth_without_a_safe_vault_shows_no_figures(ask, tmp_path, monkeypatch):
+    assert "AXIS_DATA_DIR is not set" in json.loads(ask("/api/net-worth")[1])["problem"]
+    folder = build(tmp_path / "vault")
+    folder.chmod(0o755)
+    monkeypatch.setenv(vault.ENV_VAR, str(folder))
+    data = json.loads(ask("/api/net-worth")[1])
+    assert "open to other users" in data["problem"]
+    assert (data["sample"], data["total"], data["groups"]) == (False, None, [])
 
 
 def test_taxes_without_a_safe_vault_show_no_figures(ask, tmp_path, monkeypatch):

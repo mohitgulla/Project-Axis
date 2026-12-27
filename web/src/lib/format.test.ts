@@ -209,6 +209,15 @@ describe("cadence lengths and the freshness badge", () => {
   });
 
   const now = new Date("2026-09-28T19:40:00Z");
+  it("counts whole New York days for a source with only a date", () => {
+    const view = (at: string, t = now) => freshnessView({ at, cadenceS: 86_400 }, t);
+    expect(view("2026-09-28")).toEqual({ state: "fresh", compact: "today", full: "as of Sep 28, 2026 · stale after 3d" });
+    expect(view("2026-09-28", new Date("2026-09-29T03:00:00Z")).compact).toBe("today"); // 23:00 in New York
+    expect(view("2026-09-25")).toMatchObject({ state: "fresh", compact: "3d ago" });
+    expect(view("2026-09-24")).toMatchObject({ state: "stale", compact: "stale · 4d ago" });
+    expect(freshnessView({ at: "2020-01-01" }, now).state).toBe("fresh"); // no cadence, never stale
+  });
+
   it("marks old data and says when it goes stale", () => {
     const fresh = freshnessView({ at: "2026-09-28T17:40:00Z", cadenceS: 86_400, label: "broker sync" }, now);
     expect(fresh).toEqual({ state: "fresh", compact: "2h ago", full: "as of Mon 09-28 13:40 ET · broker sync · stale after 3d" });

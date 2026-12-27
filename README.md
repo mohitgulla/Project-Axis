@@ -8,7 +8,7 @@ This repo holds code, rules and made-up test data only. Personal files live outs
     make check    # lint, tests, browser tests and the private-data check
     make audit    # known vulnerabilities in the dependencies
 
-Open Axis Tower, the web app, at http://127.0.0.1:4004. The Taxes tab reads the vault; the other tabs show made-up data for now:
+Open Axis Tower, the web app, at http://127.0.0.1:4004. The Net Worth and Taxes tabs read the vault; the other tabs show made-up data for now:
 
     make web
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.tower

@@ -13,6 +13,7 @@ export function StatCard({
   freshness,
   subtitle,
   headerExtra,
+  testid,
   children,
 }: {
   title: ReactNode;
@@ -23,10 +24,11 @@ export function StatCard({
   freshness?: FreshnessProp;
   subtitle?: ReactNode;
   headerExtra?: ReactNode;
+  testid?: string;
   children?: ReactNode;
 }) {
   return (
-    <Card title={title} action={action} freshness={freshness} subtitle={subtitle} headerExtra={headerExtra}>
+    <Card title={title} action={action} freshness={freshness} subtitle={subtitle} headerExtra={headerExtra} testid={testid}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-hero font-semibold text-title tabular-nums">{value}</span>
         {change}
