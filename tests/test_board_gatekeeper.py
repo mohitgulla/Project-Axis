@@ -327,13 +327,30 @@ def test_card_that_already_has_a_pr_is_not_started(world, state):
     assert world.started == []
 
 
-@pytest.mark.parametrize("status", ["ready", "running", "blocked", "review", "triage"])
-def test_one_card_at_a_time(world, status):
+@pytest.mark.parametrize("status", ["ready", "running"])
+def test_one_card_is_worked_on_at_a_time(world, status):
     world.set(A, status=status, assignee="axis")
     world.set(B, status="ready")
     world.board["needs"] = {}
     world.run(pull(5, A))
     assert world.changes == []
+
+
+@pytest.mark.parametrize("status", ["blocked", "review", "triage"])
+@pytest.mark.parametrize("prs", [[pull(5, A)], []])
+def test_card_waiting_for_the_owner_does_not_hold_the_others(world, status, prs):
+    world.set(A, status=status, assignee="axis")
+    world.set(B, status="ready")
+    world.board["needs"] = {}
+    world.run(*prs)
+    assert world.started == [B]
+
+
+def test_card_that_depends_on_an_unmerged_one_waits(world):
+    world.set(A, status="blocked", assignee="axis")
+    world.set(B, status="ready")
+    world.run(pull(5, A))
+    assert world.started == []
 
 
 def test_unassigned_running_card_holds_the_queue(world):

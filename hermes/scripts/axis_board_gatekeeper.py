@@ -2,7 +2,8 @@
 
 - Opens one Slack thread per unfinished build card, as soon as the card is on the board.
 - Posts in that thread when a PR opens, merges or closes, and marks it when the card is done.
-- Starts the next build card, one at a time, and closes it once the owner has merged its PR.
+- Starts the next build card when no other is being worked on, even while PRs wait for approval.
+- Closes a card it started once the owner has merged its PR.
 - Asks the owner once when a ready card is held for him (`Start: by hand`).
 - Sums up what changed in one channel message per run.
 - Flags broken board rules, stuck cards and failing checks on main in the channel, once each.
@@ -168,13 +169,17 @@ def is_merged(card: dict, prs: list[dict], ax) -> bool:
 def next_card(board: dict, prs: list[dict], ax) -> dict | None:
     """The card to start now, or None.
 
-    A started card keeps its assignee, so it holds the queue until it is done and its PR is
-    merged. A worker that marks its own card done does not get past the owner's approval.
+    One card is worked on at a time. A card waiting for approval or an answer does not hold the
+    others, but a card that depends on it waits for the merge. A worker that marks its card done
+    without a PR stops the queue.
     """
     for card in board["cards"]:
         if card["status"] == "running" and card["tenant"] != ax.OWNER:
             return None
-        if card["assignee"] and not (card["status"] == "done" and is_merged(card, prs, ax)):
+        if card["assignee"] and card["status"] == "ready":
+            return None  # Hermes is about to start it
+        has_pr = any(prs_of(card, prs, ax, state) for state in ("OPEN", "MERGED"))
+        if card["assignee"] and card["status"] == "done" and not has_pr:
             return None
     by_id = {c["id"]: c for c in board["cards"]}
     for card in board["cards"]:
@@ -352,7 +357,7 @@ class Gatekeeper:
         self.change("assign", id_, WORKER)
         ts = self.state["threads"].get(id_)
         if ts not in (None, SENDING):
-            text = "Started. The next card waits until you merge this one's PR."
+            text = "Started. Cards that depend on this one wait until you merge its PR."
             news = f":arrow_forward: Started {escape(card['title'])}"
             key = f"{id_}:started"
             self.once("sent", key, "chat.postMessage", news, thread_ts=ts, text=text)

@@ -14,7 +14,7 @@ The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on t
 - Title cards `Step 2.1 · Name`, so they group under step 2. A step closes after its cards.
 - Leave cards unassigned. Hermes starts an agent on any ready card that has an assignee, and the gatekeeper sets it when it is a card's turn.
 - Add a line `Start: by hand, <reason>` to a card that needs the owner, or that someone is working on outside the queue. The gatekeeper never starts it. Once it is ready, `!axis` lists it as held with its latest comment or that reason, and the gatekeeper asks the owner once.
-- When the owner has answered, add the answers to the card and remove the line, and the card starts on its own. To work on it by hand instead, claim it, so it shows as in progress and holds the queue: `hermes kanban --board project-axis claim <id> --ttl 604800`.
+- When the owner has answered, add the answers to the card and remove the line, and the card starts on its own. To work on it by hand instead, claim it, so it shows as in progress and holds the queue: `hermes kanban --board project-axis claim <id> --ttl 604800`. When its PR is open, block it so the next card can start: `block <id> "waiting for the owner to merge PR <number>"`.
 - Set the tenant on every new card: `build` for build work, `owner` for everything else. Without one, a card copies its parent's.
 - `owner` tickets never count in build progress. Make one `ready` when the owner can act now, or `blocked` with a comment that reads well after "waiting on". Link it to a build card only if that card really cannot finish without it.
 - Never put figures, holdings or account numbers on a card.
@@ -26,10 +26,10 @@ The steps in `docs/PLAN.md`, the cards under them and the owner's tasks are on t
 - The gatekeeper closes the cards it started. For any other card, after the merge: `hermes kanban --board project-axis complete <id> --summary "PR <number>: ..."`. Close the card only when all its work is merged.
 
 ## Automatic start
-The owner's approval is the gate: he merges the PR, or replies "Approved" in its thread and the agent there merges it. The gatekeeper starts one build card at a time, highest priority first, by assigning it to `axis`.
-- A card starts when it is `ready`, everything it depends on is done with no open PR, and the last started card is merged and done.
-- The agent working on the card opens a PR and stops. After the merge the gatekeeper closes the card, and the next one starts within a few minutes.
-- A card marked done without a merged PR holds the queue and is flagged.
+The owner's approval is the gate: he merges the PR, or replies "Approved" in its thread and the agent there merges it. One card is worked on at a time, highest priority first. The gatekeeper starts it by assigning it to `axis`. The next card does not wait for that approval.
+- A card starts when it is `ready`, everything it depends on is done and merged, and no other card is being worked on. PRs waiting for approval and cards waiting for an answer do not hold it, so several PRs can be open at once.
+- The agent working on the card opens a PR and stops. The next card that does not depend on it starts within a few minutes. After the merge the gatekeeper closes the card, which frees the cards that depend on it.
+- A card marked done without a PR holds the queue and is flagged.
 - When an agent needs an answer, the gatekeeper posts its question. Add the answer as a comment, then `hermes kanban --board project-axis unblock <id>`. Do the same for changes to an open PR.
 - Hermes runs one agent at a time across all boards, so an Axis card can wait for an Arc card, and the other way round.
 - To pause, run `hermes -p axis cron pause <job id>`. A card already started keeps going.
