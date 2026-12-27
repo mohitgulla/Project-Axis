@@ -60,9 +60,9 @@ test("a full year shows each file's figures, date and estimate label", async ({ 
 
   const full = page.getByTestId("tax-full-lines").locator("li");
   await expect(full).toHaveCount(8);
-  await expect(full.nth(6)).toHaveText("Sample investment tax$7—");
+  await expect(full.nth(7)).toHaveText("Sample investment tax$7—");
   await page.getByTestId("tax-full-lines-more").click();
-  await expect(full).toHaveCount(10);
+  await expect(full).toHaveCount(11);
 
   await expect(page.getByTestId("tax-open-items").locator("li")).toHaveText([/^2\. /, /^3\. /, /^1\. .*Settled/]);
   await expect(page.getByTestId("tax-key-dates")).toContainText("Dec 31, 2099");

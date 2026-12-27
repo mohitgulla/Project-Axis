@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from made_up_vault import COPILOT, MOVES_FILES, NET_WORTH_FILES, build
 
-from axis.tower_net_worth import START, _months_before, net_worth
+from axis.tower_net_worth import START, months_before, net_worth
 
 MANUAL = "manual_accounts.csv"
 SNAPSHOT = "library/snapshots/copilot"
@@ -290,6 +290,6 @@ def test_a_manual_file_with_no_rows_is_not_a_problem(folder):
 
 @given(st.dates(START, date(2040, 12, 31)), st.integers(1, 24))
 def test_months_before_keeps_the_day_or_takes_the_last_one(day, months):
-    before = _months_before(day, months)
+    before = months_before(day, months)
     assert (day.year - before.year) * 12 + day.month - before.month == months
     assert before.day == day.day or (before.day < day.day and before.day >= 28)

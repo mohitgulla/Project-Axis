@@ -65,6 +65,9 @@ The vault is `~/Axis-Vault`, outside every git repo and open only to the owner's
 - `README.md`: map of the vault.
 - `accounts.csv`: tracked accounts and how each one counts.
 - `manual_accounts.csv`: balances no feed covers, in their own currency, with the exchange rate and its date.
+- `goals.csv`: the owner's goals, each with an amount and a date to reach it by.
+- `projection_assumptions.csv`: the yearly rates of the net worth projection in the low, middle and high case, with the reason for each. The owner changes them there, without code.
+- `unvested_shares.csv`: `vest_date,shares,status,source`, one row per future vest, before withholding. Not there yet.
 - `tax/<year>/`: one tax year's estimate, open items and reconciliation, with the same file names each year.
 - `tax/dont_buy_until.csv`: open wash-sale windows across years.
 
@@ -141,6 +144,7 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 - The Net Worth tab shows the latest Copilot snapshot plus `manual_accounts.csv`, from 2025-01-01 on. Its rules and the account types it knows are in `axis/tower_net_worth.py`; an account type with no group is an error. A hand-kept account counts at the exchange rate in its row, as the same dollar amount on every day of the history. The app fetches no rates.
 - The pull also saves every transaction since 2025-01-01, checked against Copilot's own count. The model asks for them, but the run stops before it reads the answers. Long reference numbers in descriptions are cut. An older snapshot without transactions still works.
 - Under the chart, the change for the chosen range is split into money added (income less spending), vested employer shares, retirement contributions, unclassified, and "market change and anything not explained", which is an estimate. The lines add up to the change exactly. Moves between the owner's accounts and card payments count as zero, and tax payments count as spending. A transfer that fits no rule is unclassified. The rules are in `axis/tower_moves.py`. A year without vests or payslips in the vault is named, and stays inside the market change line.
+- The Projection screen opens from the Net Worth card and is not a tab. It projects net worth through 2028-12-31 in a low, middle and high case, and compares each with the goal. Every figure on it is an estimate, and the Net Worth tab shows none of them. It starts from the latest balances, and from take-home pay and spending in the 12 months before. Without one of those, or the assumptions, there is no projection. Unvested shares, 401k contributions or April tax that the vault does not have are left out of every case and named. The calculation is `axis/projection.py`; where each input comes from is in `axis/tower_projection.py`.
 - The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. Until step 10.3 it shows the estimate files already in the vault, unchanged. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
 
@@ -167,3 +171,6 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 16 | 2026-12-26 | Unvested shares stay out of net worth | they are not the owner's until they vest; a separate projection may use them |
 | 17 | 2026-12-26 | The daily pull may use Copilot's read-only transactions tool, and no other new tool | it separates money added from market change; the owner knows the answers pass through the AI provider |
 | 18 | 2026-12-27 | Every planned build card gets its Slack thread up front, and the gatekeeper posts board changes in the channel | the owner wants to see planned work and progress the way Arc's board shows them |
+| 19 | 2026-12-27 | The net worth projection runs through 2028-12-31, in a low, middle and high case | the owner chose the next two years |
+| 20 | 2026-12-27 | The projection has one goal, an amount by the end of 2027, kept in the vault's `goals.csv` | the owner's goal; the amount is private |
+| 21 | 2026-12-27 | Axis proposes the projection's growth, salary and spending rates, each with a reason, in the vault's `projection_assumptions.csv` | the owner asked for what is reasonable to expect, and can change a rate without code |

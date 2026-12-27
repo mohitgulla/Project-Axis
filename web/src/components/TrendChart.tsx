@@ -31,6 +31,8 @@ export function TrendChart({
   kind = "balance",
   format,
   overlays = [],
+  color: fixed,
+  name,
 }: {
   data: TrendPoint[];
   reference?: number;
@@ -39,12 +41,16 @@ export function TrendChart({
   format?: (v: number) => string;
   /** dashed comparison lines drawn under the main series (no fill, no endpoint). */
   overlays?: OverlayLine[];
+  /** Series colour, instead of the sign of the change. */
+  color?: string;
+  /** The main series' name. With it, the tooltip gives every line's value by name. */
+  name?: string;
 }) {
   const gid = `trend-${useId().replace(/:/g, "")}`;
   const first = data.find((p) => p.v !== null)?.v ?? 0;
   const lastIdx = data.findLastIndex((p) => p.v !== null);
   const last = data[lastIdx]?.v ?? 0;
-  const color = last >= (reference ?? first) ? "var(--pos)" : "var(--neg)";
+  const color = fixed ?? (last >= (reference ?? first) ? "var(--pos)" : "var(--neg)");
   const fmt = format ?? ((v: number) => formatMoney(v, kind));
 
   return (
@@ -67,6 +73,18 @@ export function TrendChart({
               const p = payload?.[0]?.payload as TrendPoint | undefined;
               if (!active || !p || p.v === null) return null;
               const base = reference ?? first;
+              if (name) {
+                const lines = [{ key: "v", label: name, color }, ...overlays];
+                return (
+                  <TooltipBox title={formatDay(p.t)}>
+                    {lines.map((l) => (
+                      <span key={l.key} className="block" style={{ color: l.color }}>
+                        {l.label} {fmt(Number(p[l.key]))}
+                      </span>
+                    ))}
+                  </TooltipBox>
+                );
+              }
               return (
                 <TooltipBox title={PLAIN_DATE.test(p.t) ? formatDay(p.t) : formatEt(p.t)}>
                   {fmt(p.v)}

@@ -34,7 +34,7 @@ def test_a_full_year_shows_the_cells_of_its_files(tmp_path):
         (Decimal(12000), Decimal(4400)),
         (Decimal(345), Decimal(-79)),
     ]
-    assert len(full["tax"]["rows"]) == 10
+    assert len(full["tax"]["rows"]) == 11
     assert [row["loss"] for row in full["wash_sales"]["rows"]] == [
         Decimal("700.55"),
         Decimal("299.45"),

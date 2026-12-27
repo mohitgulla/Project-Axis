@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useTab, type TabName } from "../lib/api";
 import { useLayout } from "../lib/layout";
-import { NAV } from "../lib/nav";
+import { NAV, PROJECTION } from "../lib/nav";
 import { useSettings } from "../lib/settings";
 import { IconMoon, IconSun } from "./icons";
 
@@ -133,7 +133,7 @@ function TabBar() {
 export function Shell() {
   const layout = useLayout();
   const { pathname } = useLocation();
-  const current = NAV.find((n) => n.to === pathname);
+  const current = [...NAV, PROJECTION].find((n) => n.to === pathname);
   const offset =
     layout === "desktop"
       ? "pl-sidebar-w"

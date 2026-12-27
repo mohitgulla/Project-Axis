@@ -15,6 +15,7 @@ import { Small, Tag } from "../components/Text";
 import { TrendChart } from "../components/TrendChart";
 import type { NetWorth, NetWorthAccount, NetWorthRange } from "../lib/api";
 import { formatDay, formatNumber, titleCase } from "../lib/format";
+import { PROJECTION } from "../lib/nav";
 
 const COLORS = ["var(--series-4)", "var(--accent-bar)", "var(--series-1)", "var(--series-2)"];
 const ROW = "flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0";
@@ -77,6 +78,7 @@ function TotalCard({ d, total, freshness }: { d: NetWorth; total: string; freshn
     <StatCard
       title="Net Worth"
       testid="net-worth-total"
+      action={PROJECTION}
       freshness={freshness}
       value={<Balance value={total} />}
       change={range?.share && <ChangePill value={Number(range.share)} metric="balance" />}
