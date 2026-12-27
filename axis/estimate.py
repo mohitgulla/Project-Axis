@@ -110,7 +110,8 @@ class Reader:
         return self.row["status"] == "ESTIMATE"
 
 
-def _read(path: Path, columns: list[str]) -> list[Reader]:
+def read_rows(path: Path, columns: list[str]) -> list[Reader]:
+    """Return the rows of a CSV that has exactly these columns, or stop."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
         lines = list(csv.reader(io.StringIO(text, newline=""), strict=True))
@@ -139,7 +140,7 @@ class Payslip:
 def read_payslips(path: Path, rules: YearRules) -> list[Payslip]:
     """Read the payslips, and stop at a row that cannot be right."""
     slips: list[Payslip] = []
-    for read in _read(path, PAYSLIP_COLUMNS):
+    for read in read_rows(path, PAYSLIP_COLUMNS):
         slip = Payslip(
             read.day("pay_date"),
             read.is_estimate(),
@@ -184,7 +185,7 @@ def read_inputs(path: Path, rules: YearRules) -> tuple[dict, list[str]]:
     payments: dict[str, list[tuple[date, Decimal]]] = {name: [] for name in PAYMENTS.values()}
     missing = []
     last_due = rules.federal_penalty.installments[-1][0]
-    for read in _read(path, ["name", "date", "amount", "status", "source"]):
+    for read in read_rows(path, ["name", "date", "amount", "status", "source"]):
         name = read.text("name")
         read.text("source")
         if name in PAYMENTS:
@@ -219,7 +220,7 @@ def read_inputs(path: Path, rules: YearRules) -> tuple[dict, list[str]]:
 def read_scenarios(path: Path, base: Inputs) -> dict[str, Inputs]:
     """Return the inputs as entered, then once per question with its changes applied."""
     scenarios = {AS_ENTERED: base}
-    for read in _read(path, ["question", "name", "change", "source"]):
+    for read in read_rows(path, ["question", "name", "change", "source"]):
         question, name = read.text("question"), read.text("name")
         read.text("source")
         if question == AS_ENTERED:

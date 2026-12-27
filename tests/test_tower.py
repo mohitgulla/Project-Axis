@@ -4,6 +4,7 @@ import subprocess
 import threading
 
 import pytest
+from made_up_vault import build
 
 from axis import tower, vault
 from axis.tower_sample import TABS
@@ -11,12 +12,7 @@ from axis.tower_sample import TABS
 
 @pytest.fixture
 def ask(tmp_path, monkeypatch):
-    """Run a server on a free port, with the vault unavailable, and return a request function."""
-
-    def no_vault():
-        raise AssertionError("the app opened the vault")
-
-    monkeypatch.setattr(vault, "open_vault", no_vault)
+    """Run a server on a free port, with no vault set, and return a request function."""
     monkeypatch.delenv(vault.ENV_VAR, raising=False)
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
@@ -63,8 +59,26 @@ def test_sample_totals_add_up():
     invested = TABS["investments"]()
     assert invested["total"] == sum(h["value"] for h in invested["holdings"])
     assert invested["total"] == sum(c["value"] for c in invested["categories"])
-    tax = TABS["taxes"]()
-    assert tax["net"] == sum(m["gain"] or 0 for m in tax["months"])
+
+
+def test_taxes_come_from_the_vault(ask, tmp_path, monkeypatch):
+    monkeypatch.setenv(vault.ENV_VAR, str(build(tmp_path / "vault")))
+    response, body = ask("/api/taxes")
+    data = json.loads(body)
+    assert response.status == 200
+    assert response.getheader("Cache-Control") == "no-store"
+    assert data["sample"] is False
+    assert data["years"][0]["summary"]["totals"][0]["amount"] == "-8000"
+
+
+def test_taxes_without_a_safe_vault_show_no_figures(ask, tmp_path, monkeypatch):
+    assert "AXIS_DATA_DIR is not set" in json.loads(ask("/api/taxes")[1])["problem"]
+    folder = build(tmp_path / "vault")
+    folder.chmod(0o755)
+    monkeypatch.setenv(vault.ENV_VAR, str(folder))
+    data = json.loads(ask("/api/taxes")[1])
+    assert "open to other users" in data["problem"]
+    assert (data["sample"], data["years"]) == (False, [])
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
@@ -79,7 +93,7 @@ def test_only_get_is_answered(ask, method, path):
 def test_other_host_names_are_refused(ask, host):
     response, body = ask("/api/taxes", host=host)
     assert response.status == 403
-    assert b"owed" not in body
+    assert b"years" not in body
 
 
 def test_pages_and_files(ask):

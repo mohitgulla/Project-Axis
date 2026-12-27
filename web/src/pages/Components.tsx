@@ -4,6 +4,7 @@ import { CappedList } from "../components/CappedList";
 import { Card } from "../components/Card";
 import { ChangePill } from "../components/ChangePill";
 import { DetailPanel } from "../components/DetailPanel";
+import { DivergingBars } from "../components/DivergingBars";
 import { EmptyState } from "../components/EmptyState";
 import { FilterBar } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
@@ -108,6 +109,11 @@ export function ComponentsPage() {
               { key: "b", label: "Sample B", color: "var(--series-4)" },
             ]}
           />
+        </Card>
+      </Story>
+      <Story name="DivergingBars">
+        <Card title="Gains by Quarter">
+          <DivergingBars data={STACK.map((s) => ({ label: s.label, v: s.a }))} nowLabel="Q4" />
         </Card>
       </Story>
       <Story name="EmptyState">

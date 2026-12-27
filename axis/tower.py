@@ -4,8 +4,8 @@
     uv run python -m axis.tower --tailscale    # the owner's Tailscale devices only
 
 It answers GET only. It listens on 127.0.0.1 or on this Mac's Tailscale address, never on the
-local network or the internet. For now every tab gets made-up data from `axis.tower_sample`;
-nothing here opens the vault.
+local network or the internet. The Taxes tab reads the vault named by AXIS_DATA_DIR each time it is
+asked. The other tabs still get made-up data from `axis.tower_sample`.
 """
 
 import argparse
@@ -16,12 +16,16 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+from zoneinfo import ZoneInfo
 
-from axis.tower_sample import TABS
+from axis import tower_sample, tower_taxes
+from axis.vault import VaultError, open_vault
 
 HOST = "127.0.0.1"
 PORT = 4004
@@ -42,6 +46,17 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
 }
 TYPES = {".js": "text/javascript", ".webmanifest": "application/manifest+json"}
+
+
+def taxes() -> dict[str, object]:
+    try:
+        vault = open_vault()
+    except VaultError as error:
+        return tower_taxes.unavailable(f"Cannot open the vault: {error}")
+    return tower_taxes.taxes(vault, datetime.now(ZoneInfo("America/New_York")).date())
+
+
+TABS: dict[str, Callable[[], dict[str, object]]] = {**tower_sample.TABS, "taxes": taxes}
 
 
 class AddressError(RuntimeError):

@@ -9,12 +9,19 @@ const SIZES = [
 ] as const;
 const THEMES = ["dark", "light"] as const;
 const TABS = [
-  { path: "/", name: "Net Worth", slug: "net-worth" },
-  { path: "/investments", name: "Investments", slug: "investments" },
-  { path: "/taxes", name: "Taxes", slug: "taxes" },
-  { path: "/credit-cards", name: "Credit Cards", slug: "credit-cards" },
-  { path: "/ops", name: "Ops", slug: "ops" },
+  { path: "/", name: "Net Worth", slug: "net-worth", sample: true },
+  { path: "/investments", name: "Investments", slug: "investments", sample: true },
+  { path: "/taxes", name: "Taxes", slug: "taxes", sample: false }, // reads the vault; more in taxes.spec.ts
+  { path: "/credit-cards", name: "Credit Cards", slug: "credit-cards", sample: true },
+  { path: "/ops", name: "Ops", slug: "ops", sample: true },
 ] as const;
+
+/** Sample data is always labelled, and data from the vault never is. */
+async function expectLabel(page: Page, sample: boolean) {
+  const label = page.getByTestId("sample-label");
+  if (sample) await expect(label).toBeInViewport({ ratio: 1 });
+  else await expect(label).toHaveCount(0);
+}
 
 async function setTheme(page: Page, theme: string) {
   await page.addInitScript((t) => localStorage.setItem("axis.theme", t), theme);
@@ -26,7 +33,7 @@ for (const size of SIZES) {
       const phone = size.layout === "mobile";
       test.use({ viewport: { width: size.width, height: size.height }, ...(phone ? PHONE : {}) });
 
-      test("opens on Net Worth and every tab shows sample data", async ({ page }) => {
+      test("opens on Net Worth and every tab fits and is labelled", async ({ page }) => {
         const problems: string[] = [];
         page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
         page.on("pageerror", (e) => problems.push(e.message));
@@ -42,7 +49,7 @@ for (const size of SIZES) {
           await expect(page).toHaveURL(tab.path);
           await expect(page.getByRole("heading", { level: 1, name: tab.name })).toBeVisible();
           await expect(page.getByTestId(`tab-${tab.slug}`)).toBeVisible();
-          await expect(page.getByTestId("sample-label")).toBeInViewport({ ratio: 1 });
+          await expectLabel(page, tab.sample);
           await page.evaluate(() => document.fonts.ready);
           await expectNoOverflow(page);
           await expectMinFontSize(page);
@@ -50,7 +57,7 @@ for (const size of SIZES) {
           await page.screenshot({ path: `e2e/screenshots/${tab.slug}-${size.width}-${theme}.png` });
           // The label and the tab bar stay on screen, and the last card clears the tab bar.
           await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-          await expect(page.getByTestId("sample-label")).toBeInViewport({ ratio: 1 });
+          await expectLabel(page, tab.sample);
           if (phone) {
             const last = await page.locator(".axis-card").last().boundingBox();
             const bar = await nav.boundingBox();
@@ -63,7 +70,7 @@ for (const size of SIZES) {
       test("shared components fit", async ({ page }) => {
         await setTheme(page, theme);
         await page.goto("/components");
-        await expect(page.locator("[data-story]")).toHaveCount(8);
+        await expect(page.locator("[data-story]")).toHaveCount(9);
         await expectNoOverflow(page);
         await expectMinFontSize(page);
         if (phone) await expectTouchTargets(page, "main");

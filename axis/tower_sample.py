@@ -1,4 +1,4 @@
-"""Made-up data for Axis Tower. Every name and figure here is invented.
+"""Made-up data for the Axis Tower tabs with no real data yet. Every name and figure is invented.
 
 Each function returns what one tab shows. `sample` puts the "Sample data" label on the tab.
 Code here calculates every total and share, so the app only has to show them.
@@ -91,29 +91,6 @@ def investments() -> dict[str, object]:
     )
 
 
-def taxes() -> dict[str, object]:
-    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    gains = [400, -250, 600, 150, -500, 300, 700, -200, 300]
-    short, long = 500, 1_000
-    owed, paid = 12_000, 9_000
-    return _tab(
-        5,
-        year=2030,
-        owed=Decimal(owed),
-        paid=Decimal(paid),
-        paid_share=_ratio(paid, owed),
-        left=Decimal(owed - paid),
-        short_term=Decimal(short),
-        long_term=Decimal(long),
-        net=Decimal(short + long),
-        months=[
-            {"month": month, "gain": Decimal(gains[i]) if i < len(gains) else None}
-            for i, month in enumerate(months)
-        ],
-        current_month=months[len(gains) - 1],
-    )
-
-
 def credit_cards() -> dict[str, object]:
     cards = [
         ("Sample Travel Card", "0004", "Example Miles", 40_000),
@@ -158,7 +135,6 @@ def ops() -> dict[str, object]:
 TABS: dict[str, Callable[[], dict[str, object]]] = {
     "net-worth": net_worth,
     "investments": investments,
-    "taxes": taxes,
     "credit-cards": credit_cards,
     "ops": ops,
 }
