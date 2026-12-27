@@ -31,7 +31,8 @@ Read `docs/PLAN.md` first; it is the plan of record. Real figures, holdings and 
 
 ## Workflow
 - One card, one branch, one PR. Start from the latest `main`, after the PRs the card depends on have merged.
-- `make check` must pass. The owner approves merges: never merge your own PR and never force-push.
+- `make check` must pass. Never force-push.
+- Never merge without the owner's approval. When he replies "Approved" to a PR, merge the commit he approved: `gh pr merge <number> --merge --match-head-commit <sha>`. CI must have passed on it. If commits were added after he approved, ask again.
 - Do not merge while a check on `main` is failing, unless the PR is the fix.
 - Every code change has tests. Tests pass in fixed dates and never depend on today's date.
 - Also run the change for real before asking for a merge. For anything that reads or writes the vault, use a private copy outside every repo, then delete it. The PR gives counts and pass or fail only.
