@@ -11,7 +11,7 @@ from pathlib import Path
 
 APP = Path.home() / ".axis/copilot/app"
 VAULT = Path.home() / "Axis-Vault"
-TIMEOUT_S = 900  # longer than the pull's own limit
+TIMEOUT_S = 2100  # longer than the pull's own limits together
 
 
 def main() -> int:

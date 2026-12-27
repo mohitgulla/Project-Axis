@@ -20,11 +20,13 @@ from pathlib import Path
 from axis.mask import last4
 from axis.vault import VaultError, open_vault
 
+START = date(2025, 1, 1)  # the owner's choice: nothing earlier is shown or pulled
 DEBT_TYPES = {"credit", "loan"}
 COUNT_KINDS = {
     "INTERNAL_TRANSFER": "transfers_2026_all.csv",
     "INCOME": "income_transactions_2026.csv",
 }
+TRANSACTIONS = "transactions.json"
 _DATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -42,10 +44,23 @@ class Account:
     closed: bool
     manual: bool  # the owner updates it by hand in Copilot
     name: str
+    id: str = ""  # Copilot's own; two cards can have the same last four digits
+    institution: str = ""
 
     @property
     def label(self) -> str:
         return f"{self.subtype} {'..' + self.last4 if self.last4 else '(no number)'}"
+
+
+@dataclass(frozen=True)
+class Transaction:
+    """One transaction. `amount` is Copilot's: positive when money leaves the account."""
+
+    day: date
+    amount: Decimal
+    type: str  # REGULAR, INCOME or INTERNAL_TRANSFER
+    name: str
+    account_id: str
 
 
 @dataclass(frozen=True)
@@ -54,6 +69,7 @@ class Snapshot:
     holdings: dict[tuple[str, str, str], Decimal]  # (last4, type, symbol) to quantity
     history: dict[str, tuple[Decimal | None, Decimal | None]]  # day to (assets, debt)
     counts: dict[tuple[str, str], int]  # (kind, last day counted) to number of transactions
+    transactions: list[Transaction] | None = None  # None in a snapshot saved without them
 
 
 def root(vault: Path) -> Path:
@@ -107,6 +123,18 @@ def _from_json(folder: Path) -> Snapshot:
     def answer(name: str):
         return json.loads((folder / f"{name}.json").read_text(), parse_float=Decimal)
 
+    transactions = None
+    if (folder / TRANSACTIONS).is_file():
+        transactions = [
+            Transaction(
+                date.fromisoformat(t["date"]),
+                Decimal(t["amount"]),
+                t["type"],
+                t["name"],
+                t["account_id"],
+            )
+            for t in json.loads((folder / TRANSACTIONS).read_text())
+        ]
     accounts = answer("accounts")["accounts"]
     number = {a["id"]: last4(a["mask"] or "") for a in accounts}
     return Snapshot(
@@ -120,6 +148,8 @@ def _from_json(folder: Path) -> Snapshot:
                 a["isUserClosed"],
                 a["isManual"],
                 a["name"],
+                a["id"],
+                (a.get("institution") or {}).get("name") or "",
             )
             for a in accounts
         ],
@@ -139,6 +169,7 @@ def _from_json(folder: Path) -> Snapshot:
             (c["kind"], c["through"]): c["answer"]["transactionsCount"]
             for c in answer("transaction_counts")
         },
+        transactions=transactions,
     )
 
 

@@ -64,10 +64,15 @@ function Change({ range, asOf }: { range: NetWorthRange; asOf: string | null }) 
   );
 }
 
-function TotalCard({ d, total, freshness }: { d: NetWorth; total: string; freshness: FreshnessProp }) {
+/** The range picked in the total card. It drives every card on the page. */
+function useRange(d: NetWorth) {
   const [params] = useSearchParams();
   const name = parseRange(params.get("range"));
-  const range = d.ranges.find((r) => r.name === name);
+  return d.ranges.find((r) => r.name === name);
+}
+
+function TotalCard({ d, total, freshness }: { d: NetWorth; total: string; freshness: FreshnessProp }) {
+  const range = useRange(d);
   return (
     <StatCard
       title="Net Worth"
@@ -108,6 +113,74 @@ function TotalCard({ d, total, freshness }: { d: NetWorth; total: string; freshn
         <Small>Values are before tax.</Small>
       </div>
     </StatCard>
+  );
+}
+
+function MoveRow({ label, value, children }: { label: ReactNode; value: string; children?: ReactNode }) {
+  return (
+    <li className={ROW}>
+      <span className="min-w-0">
+        {label}
+        {children && <Small>{children}</Small>}
+      </span>
+      <span className="shrink-0 font-semibold">
+        <Exact value={value} />
+      </span>
+    </li>
+  );
+}
+
+/** With cents, so the lines visibly add up to the change. */
+function MovesCard({ d, freshness }: { d: NetWorth; freshness: FreshnessProp }) {
+  const range = useRange(d);
+  const m = range?.moves;
+  return (
+    <Card
+      title="What Moved Net Worth"
+      testid="net-worth-moves"
+      className="desktop:col-span-2"
+      freshness={freshness}
+      subtitle={range && `${formatDay(range.start)} to ${formatDay(range.end)}`}
+    >
+      {!range || !m ? (
+        <EmptyState caption={d.moves_problem ?? "Copilot gives no net worth history to compare."} />
+      ) : (
+        <>
+          <ul>
+            <MoveRow label="Money added" value={m.added}>
+              Income <Exact value={m.income} />, spending <Exact value={m.spending} />
+            </MoveRow>
+            {m.vested !== null && (
+              <MoveRow label="Vested employer shares" value={m.vested}>
+                Shares kept, at the price on the vest date
+              </MoveRow>
+            )}
+            {m.retirement !== null && (
+              <MoveRow label="Retirement contributions" value={m.retirement}>
+                Pre-tax 401k, from payslips
+              </MoveRow>
+            )}
+            <MoveRow label={`Unclassified (${formatNumber(m.unclassified_count)})`} value={m.unclassified}>
+              Transfers that may be a purchase, a refund or a payment to someone
+            </MoveRow>
+            <MoveRow
+              label={
+                <>
+                  Market change and anything not explained <Tag>Estimate</Tag>
+                </>
+              }
+              value={m.rest}
+            />
+            <MoveRow label={<span className="font-semibold">Change in net worth</span>} value={range.change} />
+          </ul>
+          <div className="mt-3 flex flex-col gap-1" data-testid="moves-notes">
+            {m.notes.map((note) => (
+              <Small key={note}>{note}</Small>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -200,6 +273,7 @@ export function NetWorthPage() {
               <>
                 <TotalCard d={d} total={d.total} freshness={dated} />
                 <GroupsCard d={d} freshness={dated} />
+                <MovesCard d={d} freshness={dated} />
               </>
             )}
             {d.groups.some((g) => g.accounts.length > 0) && (

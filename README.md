@@ -35,7 +35,7 @@ Sign in to Robinhood. Only the owner does this, in a browser on the Mac mini, wh
     uv run python -m axis.robinhood_login status
     uv run python -m axis.robinhood_login check
 
-Pull balances, holdings and net worth history from Copilot Money into a new dated snapshot in the vault:
+Pull balances, holdings, net worth history and transactions from Copilot Money into a new dated snapshot in the vault:
 
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.copilot
 

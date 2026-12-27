@@ -29,5 +29,6 @@ export default defineConfig({
     server(port + 1, "library/derived/tax/wash_sales_2026.csv broken:tax/2026/estimate.csv manual_accounts.csv"),
     server(port + 2, `broken:${SNAPSHOT}/accounts.json`),
     server(port + 3, `${SNAPSHOT}/networth_history.json`),
+    server(port + 4, `${SNAPSHOT}/transactions.json`),
   ],
 });

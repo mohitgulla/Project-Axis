@@ -8,6 +8,7 @@ const at = (n: number) => `http://127.0.0.1:${PORT + n}/`;
 const NO_MANUAL = at(1); // no manual_accounts.csv
 const UNBALANCED = at(2); // one balance changed, so the accounts do not add up
 const NO_HISTORY = at(3); // no networth_history.json
+const NO_TRANSACTIONS = at(4); // a snapshot saved without transactions
 const NOW = new Date("2026-01-06T17:00:00Z");
 
 async function open(page: Page, path: string) {
@@ -49,7 +50,7 @@ test("a full history: total, change, chart, groups and accounts", async ({ page 
   await expect(page.getByTestId("accounts-employer-stock")).toContainText("Updated by hand in Copilot");
   await expect(accounts.getByText("Updated by hand")).toHaveCount(1);
   await expect(accounts.getByTestId("sources")).toContainText("Copilot Money, balances of Jan 5, 2026");
-  for (const id of ["net-worth-total", "net-worth-groups", "net-worth-accounts"]) {
+  for (const id of ["net-worth-total", "net-worth-groups", "net-worth-moves", "net-worth-accounts"]) {
     await expect(page.getByTestId(id).locator("[data-freshness]")).toHaveText("1d ago");
   }
 });
@@ -64,6 +65,32 @@ test("the range changes the chart and the comparison, and stays after a reload",
   await page.reload();
   await expect(page.getByTestId("net-worth-change")).toContainText("Jan 1, 2026");
   expect(await linePath(page)).toHaveLength(5);
+});
+
+test("the change is split into lines that add up, for the picked range", async ({ page }) => {
+  await open(page, "/?range=YTD");
+  const card = page.getByTestId("net-worth-moves");
+  await expect(card).toContainText("Jan 1, 2026 to Jan 5, 2026");
+  await expect(card.locator("li")).toHaveText([
+    "Money addedIncome $4,000.00, spending -$1,400.00$2,600.00",
+    "Vested employer sharesShares kept, at the price on the vest date$600.00",
+    "Unclassified (1)Transfers that may be a purchase, a refund or a payment to someone-$80.00",
+    "Market change and anything not explained Estimate-$2,369.75",
+    "Change in net worth$750.25",
+  ]);
+  await expect(page.getByTestId("moves-notes")).toHaveText(
+    "The vault has no usable payslips for 2026, so retirement contributions are inside the market change line.",
+  );
+  await page.getByRole("tab", { name: "ALL" }).click();
+  await expect(card.locator("li").first()).toContainText("$9,600.00");
+  await expect(card.locator("li").last()).toHaveText("Change in net worth$24,000.25");
+});
+
+test("a snapshot without transactions says so and keeps the rest of the page", async ({ page }) => {
+  await open(page, NO_TRANSACTIONS);
+  await expect(page.getByTestId("net-worth-total")).toContainText("$102,500");
+  await expect(page.getByTestId("net-worth-moves")).toContainText("This Copilot snapshot has no transactions.");
+  await expect(page.getByTestId("net-worth-moves").locator("li")).toHaveCount(0);
 });
 
 test("a manual account shows its currency, dates and estimate label", async ({ page }) => {
@@ -149,6 +176,7 @@ for (const [width, height] of [
       ["no-manual", NO_MANUAL],
       ["unbalanced", UNBALANCED],
       ["no-history", NO_HISTORY],
+      ["no-transactions", NO_TRANSACTIONS],
     ] as const) {
       test(`the ${name} page fits`, async ({ page }) => {
         await open(page, path);

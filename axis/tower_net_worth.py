@@ -12,6 +12,9 @@ Total and groups are the sum of the accounts. The history is Copilot's own daily
 hand-kept accounts at today's dollar amount. When Copilot's accounts do not add up to its own net
 worth for the day of the snapshot, both figures are returned so the page can say so.
 
+Each range also has `moves`, from `axis.tower_moves`: how much of its change was money added.
+A snapshot saved without transactions has none, and `moves_problem` says so.
+
 An account type that is not in `KINDS` stops the snapshot from being used. A day with no figure
 stays empty. Problems name the file, row or account type, never a value.
 """
@@ -22,11 +25,11 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from axis.copilot_snapshot import Account, Snapshot, SnapshotError, dates, load
+from axis.copilot_snapshot import START, Account, Snapshot, SnapshotError, dates, load
 from axis.estimate import EstimateStopped, Reader, read_rows
 from axis.mask import mask_text
+from axis.tower_moves import Moves
 
-START = date(2025, 1, 1)  # the owner's choice: nothing earlier is shown
 CADENCE_S = 86_400  # Copilot is pulled once a day
 SNAPSHOTS = "library/snapshots/copilot"
 MANUAL_FILE = "manual_accounts.csv"
@@ -43,6 +46,7 @@ KINDS = {
     ("investment", "roth"): "retirement",
     ("credit", "credit card"): CARDS,
 }
+NO_TRANSACTIONS = "This Copilot snapshot has no transactions. The next daily pull adds them."
 RANGES = ("1D", "1W", "1M", "3M", "YTD", "1Y", "ALL")
 
 ZERO = Decimal(0)
@@ -182,7 +186,7 @@ def _starts(end: date) -> dict[str, date]:
     return {name: max(starts[name], START) for name in RANGES}
 
 
-def _ranges(history: list[tuple[date, Decimal | None]]) -> list[Row]:
+def _ranges(history: list[tuple[date, Decimal | None]], moves: Moves | None) -> list[Row]:
     """Return each range's change. A range whose first day has no figure starts on the next one."""
     known = [(day, value) for day, value in history if value is not None]
     if not known:
@@ -201,6 +205,7 @@ def _ranges(history: list[tuple[date, Decimal | None]]) -> list[Row]:
                 "start_value": first,
                 "change": change,
                 "share": share,
+                "moves": moves.between(start, end, change) if moves else None,
             }
         )
     return rows
@@ -241,9 +246,11 @@ def net_worth(vault: Path) -> Row:
     history = [
         (d, None if (worth := _worth(snapshot, d)) is None else worth + by_hand) for d in days
     ]
+    with_transactions = snapshot.transactions is not None
     return {
         **body,
         "as_of": day.isoformat(),
+        "moves_problem": None if with_transactions else NO_TRANSACTIONS,
         "total": ours + by_hand,
         "check": {
             "matches": ours == theirs,
@@ -251,7 +258,7 @@ def net_worth(vault: Path) -> Row:
             "copilot": theirs,
             "difference": None if theirs is None else ours - theirs,
         },
-        "ranges": _ranges(history),
+        "ranges": _ranges(history, Moves(vault, snapshot) if with_transactions else None),
         "history": [{"day": d.isoformat(), "value": value} for d, value in history],
         "days_without_figure": sum(value is None for _, value in history),
     }
@@ -266,6 +273,7 @@ def unavailable(problem: str | None) -> Row:
         "problem": problem,
         "copilot_problem": None,
         "manual_problem": None,
+        "moves_problem": None,
         "manual_total": None,
         "total": None,
         "check": None,
