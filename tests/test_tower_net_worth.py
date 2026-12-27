@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from made_up_vault import COPILOT, NET_WORTH_FILES, build
+from made_up_vault import COPILOT, MOVES_FILES, NET_WORTH_FILES, build
 
 from axis.tower_net_worth import START, _months_before, net_worth
 
@@ -199,7 +199,7 @@ def test_a_missing_snapshot_file_leaves_only_the_manual_account(tmp_path, file):
 
 
 def test_no_snapshot_yet(tmp_path):
-    data = net_worth(build(tmp_path / "vault", leave_out=tuple(NET_WORTH_FILES)))
+    data = net_worth(build(tmp_path / "vault", leave_out=(*NET_WORTH_FILES, *MOVES_FILES)))
     assert data["copilot_problem"] == f"Waiting for the first Copilot snapshot: {SNAPSHOT}"
     assert data["manual_problem"] == f"{MANUAL} is missing"
     assert not any(g["accounts"] for g in data["groups"])

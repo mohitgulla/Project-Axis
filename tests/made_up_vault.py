@@ -80,13 +80,17 @@ def _account(name: str, mask: str | None, balance: float, kind: str, sub: str, *
         "isUserHidden": False,
         "isUserClosed": False,
         "isManual": False,
+        "institution": {"id": "sample", "name": "Sample Bank"},
         **flags,
     }
 
 
 # They add up to 105,000.25 owned and 3,000 owed, as the last day of the history says.
 ACCOUNTS = [
-    _account("Sample Brokerage", "0001", 45000, "investment", "brokerage"),
+    _account(
+        *("Sample Brokerage", "0001", 45000, "investment", "brokerage"),
+        institution={"id": "broker", "name": "Example Broker"},
+    ),
     _account("Sample Checking", "0002", 20000.25, "depository", "checking"),
     _account("Sample Savings", "0007", 5000, "depository", "savings"),
     _account("Example Company RSU", None, 15000, "investment", "other", isManual=True),
@@ -121,6 +125,43 @@ Sample Deposit Abroad,cash,EUR,400,2025-12-20,1.25,2025-12-19,Sample Central Ban
     f"{COPILOT}/transaction_counts.json": "[]",
 }
 
+
+def _transaction(day: str, amount: str, kind: str, name: str, account: str) -> dict:
+    return {
+        "date": day,
+        "amount": amount,
+        "type": kind,
+        "name": name,
+        "account_id": f"id {account}",
+    }
+
+
+# This year: 4,000 in, 1,400 spent, a card payment, a move to the broker and a purchase that
+# Copilot calls a transfer.
+TRANSACTIONS = [
+    _transaction("2025-06-02", "-6000", "INCOME", "Example Company Payroll", "Sample Checking"),
+    _transaction("2025-06-10", "2000", "REGULAR", "Sample Rent", "Sample Checking"),
+    _transaction("2025-07-01", "-3000", "INCOME", "Example Company Payroll", "Sample Checking"),
+    _transaction("2026-01-02", "-4000", "INCOME", "Example Company Payroll", "Sample Checking"),
+    _transaction("2026-01-02", "1500.50", "REGULAR", "Sample Rent", "Sample Travel Card"),
+    _transaction("2026-01-02", "900", "INTERNAL_TRANSFER", "Sample Card Pay", "Sample Checking"),
+    _transaction("2026-01-03", "-100.50", "REGULAR", "Sample Refund", "Sample Travel Card"),
+    _transaction("2026-01-03", "500", "INTERNAL_TRANSFER", "Example Broker", "Sample Checking"),
+    _transaction("2026-01-04", "-900", "INTERNAL_TRANSFER", "Thank You", "Sample Travel Card"),
+    _transaction("2026-01-05", "80", "INTERNAL_TRANSFER", "Sample Sofa", "Sample Store Card"),
+]
+
+# What the split of a change reads besides the snapshot. The tab works without them.
+RELEASES = "library/derived/smpl/smpl_rsu_releases_2026.csv"
+MOVES_FILES = {
+    f"{COPILOT}/transactions.json": json.dumps(TRANSACTIONS),
+    RELEASES: """\
+release_date,settlement_date,units_released,units_sold,release_price,sale_price,gain_loss_on_sold,\
+source
+2026-01-02,2026-01-05,20,8,50,50,0,sample
+""",
+}
+
 # What `broken:` does to a file: a cell that cannot be read, or a balance that does not add up.
 DAMAGE = {
     "tax/2026/estimate.csv": ("-8000,", "about 8000,"),
@@ -133,7 +174,7 @@ def build(folder: Path, leave_out: tuple[str, ...] = (), broken: tuple[str, ...]
     """Write the files into *folder*, open to this user only, all saved on the same day."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
-    files = FILES | NET_WORTH_FILES
+    files = FILES | NET_WORTH_FILES | MOVES_FILES
     if unknown := ({*leave_out} - files.keys()) | ({*broken} - DAMAGE.keys()):
         raise ValueError(f"no such file: {unknown}")
     for name, text in files.items():

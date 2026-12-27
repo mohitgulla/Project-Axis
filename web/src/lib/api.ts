@@ -28,6 +28,20 @@ export interface NetWorthAccount {
   /** Set for an account that Copilot does not cover: its own currency and the rate used. */
   manual: { currency: string; amount: string; as_of: string; rate_date: string; rate_source: string } | null;
 }
+/** The lines of a range's change. Added, vested, retirement, unclassified and rest add up to it. */
+export interface NetWorthMoves {
+  added: string;
+  income: string;
+  /** Negative, unless refunds were more than purchases. */
+  spending: string;
+  /** Null when the vault has none for these years. */
+  vested: string | null;
+  retirement: string | null;
+  unclassified: string;
+  unclassified_count: number;
+  rest: string;
+  notes: string[];
+}
 export interface NetWorthRange {
   name: string;
   start: string;
@@ -36,6 +50,8 @@ export interface NetWorthRange {
   change: string;
   /** Null when the range starts at or below zero. */
   share: string | null;
+  /** Null when the snapshot has no transactions. */
+  moves: NetWorthMoves | null;
 }
 export interface NetWorth extends Omit<TabBase, "as_of"> {
   /** The day of the Copilot snapshot, or null without one. */
@@ -44,6 +60,7 @@ export interface NetWorth extends Omit<TabBase, "as_of"> {
   problem: string | null;
   copilot_problem: string | null;
   manual_problem: string | null;
+  moves_problem: string | null;
   manual_total: string | null;
   total: string | null;
   /** Copilot's accounts against its own net worth for the day, which can be missing. */
