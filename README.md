@@ -35,4 +35,16 @@ Sign in to Robinhood. Only the owner does this, in a browser on the Mac mini, wh
     uv run python -m axis.robinhood_login status
     uv run python -m axis.robinhood_login check
 
+Pull balances, holdings and net worth history from Copilot Money into a new dated snapshot in the vault:
+
+    AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.copilot
+
+A Hermes cron job does the same every day at 5:00 am Pacific. It posts in `#project-axis` only when a pull fails or its balances do not add up. Update the installed copy after a merge that changes the pull:
+
+    git fetch && scripts/install_copilot_pull.sh
+
+Create the job once, with the owner's approval:
+
+    hermes -p axis cron create "0 5 * * *" --name axis-copilot-pull --script axis_copilot_pull.py --no-agent --deliver slack:C0CV89Q5F39
+
 Plan: `docs/PLAN.md`. App design: `docs/TOWER_DESIGN.md`. Rules for agents: `AGENTS.md`.

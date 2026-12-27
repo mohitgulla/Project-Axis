@@ -1,11 +1,13 @@
 """Copilot pull and comparison on made-up data. Claude Code and Copilot are never called."""
 
 import csv
+import importlib.util
 import json
 import stat
 import subprocess
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -302,6 +304,104 @@ def test_main_reports_counts_only(vault, monkeypatch, capsys):
     assert "300" not in text
     assert copilot.main() == 1
     assert "nothing saved" in capsys.readouterr().err
+
+
+def test_a_snapshot_explains_itself(vault):
+    pull(vault, NOW, fake())
+    folder = vault / "library/snapshots/copilot" / TODAY
+    notes = (folder / "NOTES.md").read_text()
+    assert notes.startswith(f"# Copilot snapshot {TODAY}:")
+    assert all(p.name in notes for p in folder.glob("*.json"))
+
+
+def test_a_good_scheduled_run_is_silent_and_so_is_a_second_one(vault):
+    assert copilot.scheduled(vault, NOW, fake()) == ""
+    assert snapshots(vault) == [TODAY]
+    again = copilot.scheduled(vault, NOW, lambda *a: pytest.fail("called Claude Code"))
+    assert again == ""
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"status": "needs-auth"}, "the Copilot sign-in has expired; the owner signs in again"),
+        ({"change": failed_run}, "Claude Code did not finish the run"),
+        ({"change": drop_last_call}, "the calls made were not the calls asked for"),
+    ],
+)
+def test_a_failed_scheduled_run_keeps_the_last_snapshot_and_says_so(vault, options, message):
+    said = copilot.scheduled(vault, NOW, fake(**options))
+    assert said == f"The Copilot pull failed: {message}. There is no snapshot yet."
+    pull(vault, NOW, fake())
+    folder = vault / "library/snapshots/copilot" / TODAY
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    later = datetime(2030, 3, 3, 17, tzinfo=UTC)
+    said = copilot.scheduled(vault, later, fake(calls_for(date(2030, 3, 3), TODAY), **options))
+    assert said == f"The Copilot pull failed: {message}. The last snapshot is {TODAY}."
+    assert snapshots(vault) == [TODAY]
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
+
+
+def test_a_scheduled_run_reports_balances_that_do_not_add_up(vault):
+    def answers(name, args):
+        return HISTORY[:1] if "networth" in name else answer(name, args)
+
+    said = copilot.scheduled(vault, NOW, fake(answers=answers))
+    assert said == (
+        f"Copilot snapshot {TODAY} is saved, but its balances do not add up to net worth."
+    )
+
+
+def test_main_scheduled_prints_only_problems(vault, monkeypatch, capsys):
+    monkeypatch.setattr(copilot, "scheduled", lambda v, now: "")
+    assert copilot.main(["--scheduled"]) == 0
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(copilot, "scheduled", lambda v, now: "A problem.")
+    assert copilot.main(["--scheduled"]) == 0
+    assert capsys.readouterr().out == "A problem.\n"
+    monkeypatch.delenv(ENV_VAR)
+    assert copilot.main(["--scheduled"]) == 0
+    assert "is not set" in capsys.readouterr().out
+    assert copilot.main(["--other"]) == 2
+
+
+@pytest.fixture
+def job(tmp_path, monkeypatch):
+    """The Hermes script, with a stand-in for the installed copy."""
+    path = Path(__file__).parent.parent / "hermes/scripts/axis_copilot_pull.py"
+    spec = importlib.util.spec_from_file_location("axis_copilot_pull", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "APP", tmp_path / "app")
+    monkeypatch.setenv(ENV_VAR, "made-up")
+
+    def run(source):
+        (tmp_path / "app/axis").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "app/axis/__init__.py").touch()  # or Python finds the real package
+        (tmp_path / "app/axis/copilot.py").write_text(source)
+        return module.main()
+
+    module.run = run
+    return module
+
+
+def test_the_job_posts_only_what_the_pull_says(job, capsys):
+    assert job.run("") == 0
+    assert capsys.readouterr().out == ""
+    assert job.run("import os, sys; print(sys.argv[1], os.environ['AXIS_DATA_DIR'])") == 0
+    assert capsys.readouterr().out == "--scheduled made-up\n"
+
+
+def test_the_job_never_posts_a_crash_text(job, capsys):
+    assert job.run("print('private'); raise ValueError('private')") == 0
+    said = capsys.readouterr()
+    assert "crashed (exit code 1)" in said.out
+    assert "private" not in said.out + said.err
+
+
+def test_the_job_says_when_it_is_not_installed(job, capsys):
+    assert job.main() == 0
+    assert "did not run (FileNotFoundError)" in capsys.readouterr().out
 
 
 def write_csv(folder, name, rows):
