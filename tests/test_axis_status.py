@@ -97,6 +97,22 @@ def test_every_row_is_a_ticket(plugin, board):
     assert text.endswith("`!axis all` for every build card · `!axis <id>` for one")
 
 
+def test_held_card_is_not_up_next(plugin, board):
+    trades = next(c for c in board["cards"] if c["id"] == B)
+    trades["body"] = "Goal.\n\nStart: by hand, the owner answers first\n"
+    text = plugin.render(board, [], ITEMS)
+    title = "✋ Held: will not start on its own"
+    assert "1 held" in text
+    assert "Up next" not in text
+    assert part(text, title).endswith("Trades\n    ↳ the owner answers first")
+    board["notes"][B] = "Waiting for a second check"
+    assert part(plugin.render(board, [], ITEMS), title).endswith("↳ Waiting for a second check")
+    trades["status"] = "running"
+    text = plugin.render(board, [], ITEMS)
+    assert "Held" not in text
+    assert B in part(text, "🟢 In progress")
+
+
 def test_board_and_vault_must_agree(plugin, board):
     text = plugin.render(board, [], [ITEMS[0], {**ITEMS[1], "id": "3"}])
     assert part(text, "⚠️ Board and vault disagree").splitlines() == [

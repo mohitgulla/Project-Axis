@@ -1,8 +1,11 @@
 """Keep the project-axis board, its PRs and Slack in step. Runs as a no-agent Hermes cron job.
 
-- Opens one Slack thread per build card, once the card is ready or has an open PR.
+- Opens one Slack thread per unfinished build card, as soon as the card is on the board.
 - Posts in that thread when a PR opens, merges or closes, and marks it when the card is done.
-- Starts the next build card, one at a time, and closes it once the owner has merged its PR.
+- Starts the next build card when no other is being worked on, even while PRs wait for approval.
+- Closes a card it started once the owner has merged its PR.
+- Asks the owner once when a ready card is held for him (`Start: by hand`).
+- Sums up what changed in one channel message per run.
 - Flags broken board rules, stuck cards and failing checks on main in the channel, once each.
 
 It never merges a PR. `--dry-run` prints what it would do and sends, changes and saves nothing.
@@ -15,10 +18,10 @@ import fcntl
 import importlib.util
 import json
 import os
-import re
 import sqlite3
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -29,13 +32,13 @@ CHANNEL = "C0CV89Q5F39"  # #project-axis
 # The repo and the axis profile both keep scripts/ next to plugins/.
 PLUGIN = Path(__file__).resolve().parent.parent / "plugins/axis-status/__init__.py"
 STATE = Path(__file__).resolve().parent / "state/axis_board_gatekeeper.json"
-STARTED = ("ready", "running", "review")
 ALERT_AFTER = 5  # failed runs in a row before the channel hears about it
 SENDING = "sending"
 # Hermes starts an agent on a ready card once this profile is its assignee.
 WORKER = "axis"
 REPO = "mohitgulla/Project-Axis"
-BY_HAND = re.compile(r"^Start: by hand\b", re.IGNORECASE | re.MULTILINE)
+MAX_BODY = 3000  # characters of a card quoted in its thread
+PAUSE_S = 1  # Slack accepts about one message a second per channel
 INSTRUCTIONS = """How to work on this card. These rules replace the general advice on finishing \
 a card.
 - Work in a fresh clone inside your workspace: `gh repo clone mohitgulla/Project-Axis`, then \
@@ -133,6 +136,7 @@ def slack(method: str, **payload) -> str:
         raise
     if not body.get("ok"):
         raise NotSent(f"Slack: {body.get('error')}")
+    time.sleep(PAUSE_S)
     return body["ts"]
 
 
@@ -154,7 +158,7 @@ def is_automatic(card: dict, board: dict, ax) -> bool:
         card["tenant"] != ax.OWNER
         and bool(ax._step(card))
         and not ax._children(card, board)
-        and not BY_HAND.search(card["body"] or "")
+        and not ax.BY_HAND.search(card["body"] or "")
     )
 
 
@@ -165,13 +169,17 @@ def is_merged(card: dict, prs: list[dict], ax) -> bool:
 def next_card(board: dict, prs: list[dict], ax) -> dict | None:
     """The card to start now, or None.
 
-    A started card keeps its assignee, so it holds the queue until it is done and its PR is
-    merged. A worker that marks its own card done does not get past the owner's approval.
+    One card is worked on at a time. A card waiting for approval or an answer does not hold the
+    others, but a card that depends on it waits for the merge. A worker that marks its card done
+    without a PR stops the queue.
     """
     for card in board["cards"]:
         if card["status"] == "running" and card["tenant"] != ax.OWNER:
             return None
-        if card["assignee"] and not (card["status"] == "done" and is_merged(card, prs, ax)):
+        if card["assignee"] and card["status"] == "ready":
+            return None  # Hermes is about to start it
+        has_pr = any(prs_of(card, prs, ax, state) for state in ("OPEN", "MERGED"))
+        if card["assignee"] and card["status"] == "done" and not has_pr:
             return None
     by_id = {c["id"]: c for c in board["cards"]}
     for card in board["cards"]:
@@ -186,14 +194,28 @@ def next_card(board: dict, prs: list[dict], ax) -> dict | None:
     return None
 
 
+def is_held(card: dict, board: dict, prs: list[dict], ax) -> bool:
+    """A build card that could start now but is marked `Start: by hand`, with no open PR."""
+    return (
+        card["tenant"] != ax.OWNER
+        and card["status"] == "ready"
+        and bool(ax.held_reason(card, board))
+        and not ax._open_needs(card, board)
+        and not prs_of(card, prs, ax, "OPEN")
+    )
+
+
 def find_problems(board: dict, prs: list[dict], ax) -> dict[str, str]:
     """Broken board rules, as {key: message}."""
     problems = {}
     by_id = {c["id"]: c for c in board["cards"]}
     for card in board["cards"]:
+        id_, name = card["id"], f"`{card['id']}` {escape(card['title'])}"
+        if is_held(card, board, prs, ax):
+            why = escape(ax.held_reason(card, board)[:500])
+            problems[f"held:{id_}"] = f"{name} is ready but will not start on its own: {why}"
         if not card["assignee"]:
             continue
-        id_, name = card["id"], f"`{card['id']}` {escape(card['title'])}"
         if card["status"] != "done" and not is_automatic(card, board, ax):
             problems[f"assignee:{id_}"] = (
                 f"{name} has an assignee, so Hermes can start an agent on it. "
@@ -240,9 +262,10 @@ class Gatekeeper:
         self.change = change  # runs one `hermes kanban` command
         for name in ("threads", "sent", "flags"):
             state.setdefault(name, {})
+        state.setdefault("news", [])  # kept until sent, so a failed run loses nothing
 
-    def once(self, group: str, key: str, method: str, **payload) -> None:
-        """Send a message once.
+    def once(self, group: str, key: str, method: str, news: str = "", **payload) -> None:
+        """Send a message once. `news` is its line in the channel update.
 
         The entry is saved before sending. If the connection drops, Slack may already have the
         message, so the entry stays and the message is not sent again.
@@ -251,21 +274,27 @@ class Gatekeeper:
         if key in entries:
             return
         entries[key] = SENDING
+        if news:
+            self.state["news"].append(news)
         self.save(self.state)
         try:
             entries[key] = self.send(method, **payload)
         except NotSent:
             del entries[key]
+            if news:
+                self.state["news"].remove(news)
             self.save(self.state)
             raise
         self.save(self.state)
 
     def run(self, board: dict, prs: list[dict], runs: list[dict]) -> None:
         self.finish_merged(board, prs)
-        for card in board["cards"]:
+        for card in sorted(board["cards"], key=self.ax.step_order):
             if card["tenant"] != self.ax.OWNER and not self.ax._children(card, board):
                 mine = [p for p in prs if card["id"] in self.ax._card_ids(p)]
                 self.card(card, sorted(mine, key=lambda p: p["number"]))
+                if is_held(card, board, prs, self.ax) and not mine:
+                    self.ask(card, board)
         problems = find_problems(board, prs, self.ax) | find_failing_checks(runs)
         for key in [k for k in self.state["flags"] if k not in problems]:
             del self.state["flags"][key]  # fixed, so flag it again if it comes back
@@ -274,6 +303,35 @@ class Gatekeeper:
         self.save(self.state)
         if card := next_card(board, prs, self.ax):
             self.start(card)
+        self.tell()
+
+    def tell(self) -> None:
+        """Post what changed as one channel message."""
+        if not (news := self.state["news"]):
+            return
+        added = [line[1:] for line in news if line.startswith("+")]
+        lines = [f"• {line}" for line in news if not line.startswith("+")]
+        if added:
+            lines.insert(0, f"• {len(added)} new: {', '.join(added)}")
+        self.state["news"] = []
+        self.save(self.state)
+        try:
+            self.send("chat.postMessage", text="*Axis board*\n" + "\n".join(lines))
+        except NotSent:
+            self.state["news"] = news
+            self.save(self.state)
+            raise
+
+    def ask(self, card: dict, board: dict) -> None:
+        """Put a held card's text in its thread, so the owner can answer there."""
+        ts = self.state["threads"].get(card["id"])
+        if ts in (None, SENDING):
+            return
+        text = (
+            f"This card is ready but held: {escape(self.ax.held_reason(card, board)[:500])}\n"
+            f"Reply here and mention @hermes.\n\n{escape((card['body'] or '')[:MAX_BODY])}"
+        )
+        self.once("sent", f"{card['id']}:held", "chat.postMessage", thread_ts=ts, text=text)
 
     def finish_merged(self, board: dict, prs: list[dict]) -> None:
         """Close started cards whose PR the owner has merged. A running worker ends first."""
@@ -299,30 +357,37 @@ class Gatekeeper:
         self.change("assign", id_, WORKER)
         ts = self.state["threads"].get(id_)
         if ts not in (None, SENDING):
-            text = "Started. The next card waits until you merge this one's PR."
-            self.once("sent", f"{id_}:started", "chat.postMessage", thread_ts=ts, text=text)
+            text = "Started. Cards that depend on this one wait until you merge its PR."
+            news = f":arrow_forward: Started {escape(card['title'])}"
+            key = f"{id_}:started"
+            self.once("sent", key, "chat.postMessage", news, thread_ts=ts, text=text)
 
     def card(self, card: dict, prs: list[dict]) -> None:
         id_, threads = card["id"], self.state["threads"]
         name = f"`{id_}` *{escape(card['title'])}*"
         is_open = any(p["state"] == "OPEN" for p in prs)
-        if id_ not in threads and (card["status"] in STARTED or is_open):
+        if id_ not in threads and (card["status"] != "done" or is_open):
             text = f":ticket: {name}\n_Thread for this card and its PRs._"
-            self.once("threads", id_, "chat.postMessage", text=text)
+            news = f"+{escape(self.ax._short(card))}"
+            self.once("threads", id_, "chat.postMessage", news, text=text)
         ts = threads.get(id_)
         if ts in (None, SENDING):
             return
         for pr in prs:
+            title = escape(card["title"])
             if pr["state"] == "OPEN":
                 text = f"{pr_link(pr)} is open: {escape(pr['title'])}"
+                news = f":eyes: {pr_link(pr)} is open for {title}"
             elif pr["state"] == "MERGED":
                 text = f"{pr_link(pr)} is merged."
+                news = f":twisted_rightwards_arrows: {pr_link(pr)} is merged for {title}"
                 if card["status"] != "done":
                     text += " The card stays open until its work is checked."
             else:
                 text = f"{pr_link(pr)} was closed without merging."
+                news = f"{pr_link(pr)} was closed without merging, for {title}"
             key = f"{id_}:{pr['number']}:{pr['state']}"
-            self.once("sent", key, "chat.postMessage", thread_ts=ts, text=text)
+            self.once("sent", key, "chat.postMessage", news, thread_ts=ts, text=text)
         self.mark(id_, ts, name, card["status"] == "done" and not is_open, prs)
 
     def mark(self, id_: str, ts: str, name: str, closed: bool, prs: list[dict]) -> None:
@@ -337,6 +402,8 @@ class Gatekeeper:
             text = f":ticket: {name}\n_Reopened._"
         self.send("chat.update", ts=ts, text=text)
         marks.append(id_) if closed else marks.remove(id_)
+        what = ":white_check_mark: Done" if closed else ":ticket: Reopened"
+        self.state["news"].append(f"{what}: {name}")
         self.save(self.state)
 
 

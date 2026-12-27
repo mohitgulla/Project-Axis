@@ -85,7 +85,15 @@ class World:
         ax = self.gk.load_plugin()
         keeper = self.gk.Gatekeeper(state, save, self.send, ax, self.change)
         keeper.run(self.board, list(prs), self.runs)
-        return [text for _, _, text in self.posts if not text.startswith("Started.")]
+        skip = ("Started.", "*Axis board*")
+        return [text for _, _, text in self.posts if not text.startswith(skip)]
+
+    @property
+    def update(self):
+        """The channel update of the last run, or "" when there was none."""
+        found = [text for _, ts, text in self.posts if text.startswith("*Axis board*") and not ts]
+        assert len(found) <= 1
+        return "".join(found)
 
     @property
     def started(self):
@@ -100,11 +108,70 @@ def world(gk, board):
     return World(gk, board)
 
 
-def test_only_startable_build_cards_get_a_thread_and_only_once(world):
+def test_every_planned_build_card_gets_a_thread_once_in_step_order(world):
+    world.set(B, title="Step 2.10 · Rows", status="blocked")
+    world.board["cards"].insert(0, card("t_12345678", "Step 2.2 · Later"))
     posts = world.run()
-    assert len(posts) == 1
-    assert A in posts[0]
+    assert [A in posts[0], "t_12345678" in posts[1], B in posts[2]] == [True] * 3
+    assert len(posts) == 3
+    assert "3 new: Step 2.1, Step 2.2, Step 2.10" in world.update
     assert world.run() == []
+    assert world.update == ""
+
+
+def test_channel_update_follows_a_card_from_start_to_done(world):
+    world.run()
+    assert "Started Step 2.1 · Trades" in world.update
+    world.set(A, status="blocked", assignee="axis")
+    world.run(pull(5, A))
+    assert "<https://x/5|PR #5> is open for Step 2.1 · Trades" in world.update
+    world.run(pull(5, A, "MERGED"))
+    assert "is merged for Step 2.1" in world.update
+    assert ":white_check_mark: Done" in world.update  # the same run closes the card
+
+
+def test_refused_channel_update_is_sent_on_the_next_run(gk, world):
+    send = world.send
+
+    def refuse_update(method, **payload):
+        if payload["text"].startswith("*Axis board*"):
+            raise gk.NotSent("rate limit")
+        return send(method, **payload)
+
+    world.send = refuse_update
+    with pytest.raises(gk.NotSent):
+        world.run()
+    world.send = send
+    world.set(A, assignee="axis")
+    assert world.run() == []
+    assert "2 new: Step 2.1, Step 2.2" in world.update
+    assert "Started Step 2.1" in world.update
+
+
+def test_held_card_asks_the_owner_once(world):
+    world.set(A, body="1. Which <year>?\n\nStart: by hand, the owner answers first")
+    posts = world.run()
+    asked = [p for p in world.posts if "mention @hermes" in p[2]]
+    assert [ts for _, ts, _ in asked] == [world.state["threads"][A]]
+    assert "1. Which &lt;year&gt;?" in asked[0][2]
+    flags = [t for t in posts if t.startswith(":warning:")]
+    assert len(flags) == 1
+    assert "will not start on its own: the owner answers first" in flags[0]
+    assert world.run() == []
+    assert world.started == []
+
+
+@pytest.mark.parametrize(
+    "changes", [{"status": "running"}, {"status": "todo"}, {"tenant": "owner"}]
+)
+def test_card_that_is_not_held_asks_nothing(world, changes):
+    world.set(A, body="Start: by hand, a login", **changes)
+    assert not any("own: a login" in t or "@hermes" in t for t in world.run())
+
+
+def test_held_card_with_an_open_pr_asks_nothing(world):
+    world.set(A, body="Start: by hand, a login")
+    assert not any("own: a login" in t or "@hermes" in t for t in world.run(pull(5, A)))
 
 
 def test_pr_life_is_posted_in_the_card_thread(world):
@@ -118,8 +185,11 @@ def test_pr_life_is_posted_in_the_card_thread(world):
     posts = world.run(pull(5, A, "MERGED"))
     assert posts[0].startswith(":white_check_mark:")
     assert "PR #5" in posts[0]
-    assert "Rows &amp; &lt;types&gt;" in posts[1]
     assert world.run(pull(5, A, "MERGED")) == []
+
+
+def test_titles_are_escaped(world):
+    assert "Rows &amp; &lt;types&gt;" in world.run()[1]
 
 
 def test_closed_pr_and_reopened_card(world):
@@ -133,6 +203,7 @@ def test_closed_pr_and_reopened_card(world):
 
 def test_old_finished_cards_stay_quiet(world):
     world.set(A, status="done")
+    world.set(B, status="done")
     assert world.run(pull(1, A, "MERGED"), pull(2, E, "MERGED")) == []
 
 
@@ -169,7 +240,7 @@ def test_refused_message_is_sent_on_the_next_run(gk, world):
     with pytest.raises(gk.NotSent):
         world.run()
     world.fail = None
-    assert len(world.run()) == 1
+    assert len(world.run()) == 2
 
 
 def test_dropped_connection_never_posts_twice(world):
@@ -177,7 +248,7 @@ def test_dropped_connection_never_posts_twice(world):
     with pytest.raises(TimeoutError):
         world.run()
     world.fail = None
-    assert world.run() == []
+    assert not any(A in text for text in world.run())
 
 
 def test_failures_are_reported_once_and_reset(gk, monkeypatch, capsys):
@@ -256,13 +327,30 @@ def test_card_that_already_has_a_pr_is_not_started(world, state):
     assert world.started == []
 
 
-@pytest.mark.parametrize("status", ["ready", "running", "blocked", "review", "triage"])
-def test_one_card_at_a_time(world, status):
+@pytest.mark.parametrize("status", ["ready", "running"])
+def test_one_card_is_worked_on_at_a_time(world, status):
     world.set(A, status=status, assignee="axis")
     world.set(B, status="ready")
     world.board["needs"] = {}
     world.run(pull(5, A))
     assert world.changes == []
+
+
+@pytest.mark.parametrize("status", ["blocked", "review", "triage"])
+@pytest.mark.parametrize("prs", [[pull(5, A)], []])
+def test_card_waiting_for_the_owner_does_not_hold_the_others(world, status, prs):
+    world.set(A, status=status, assignee="axis")
+    world.set(B, status="ready")
+    world.board["needs"] = {}
+    world.run(*prs)
+    assert world.started == [B]
+
+
+def test_card_that_depends_on_an_unmerged_one_waits(world):
+    world.set(A, status="blocked", assignee="axis")
+    world.set(B, status="ready")
+    world.run(pull(5, A))
+    assert world.started == []
 
 
 def test_unassigned_running_card_holds_the_queue(world):

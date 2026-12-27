@@ -154,7 +154,7 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 3 | 2026-12-25 | Robinhood access is a fixed list of read tools | Robinhood offers no read-only login, so the list is the only barrier |
 | 4 | 2026-12-25 | Arc and Axis share no data, code or logins | the owner decides what to share between them |
 | 5 | 2026-12-25 | Wash-sale matches are marked `certain` or `judgement`, with totals both ways | the tax preparer settles the judgement calls |
-| 6 | 2026-12-26 | Build cards start one at a time. A PR merges only with the owner's approval: he merges it, or replies "Approved" and the agent merges it | his approval is the gate, and he should not have to approve twice |
+| 6 | 2026-12-27 | One build card is worked on at a time. The next one starts while earlier PRs wait for approval, unless it depends on them or needs the owner. A PR merges only with the owner's approval: he merges it, or replies "Approved" and the agent merges it | his approval is the gate for merging, not for starting unrelated work, and he should not have to approve twice |
 | 7 | 2026-12-26 | An unknown activity type stops the import | a guessed meaning could change a tax figure unnoticed |
 | 8 | 2026-12-26 | Axis Tower copies Arc Tower's code once, then the two are separate | same look without a dependency |
 | 9 | 2026-12-26 | Axis takes its working rules from what worked in Arc, without its experiment rules, split CI jobs or nightly full runs | Axis is smaller, and a private repo's CI uses a monthly allowance |
@@ -166,3 +166,4 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 15 | 2026-12-26 | Copilot covers every account except one foreign bank deposit, kept by hand in the vault's `manual_accounts.csv` | the owner named the only account it does not cover |
 | 16 | 2026-12-26 | Unvested shares stay out of net worth | they are not the owner's until they vest; a separate projection may use them |
 | 17 | 2026-12-26 | The daily pull may use Copilot's read-only transactions tool, and no other new tool | it separates money added from market change; the owner knows the answers pass through the AI provider |
+| 18 | 2026-12-27 | Every planned build card gets its Slack thread up front, and the gatekeeper posts board changes in the channel | the owner wants to see planned work and progress the way Arc's board shows them |
