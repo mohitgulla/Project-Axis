@@ -4,8 +4,8 @@
     uv run python -m axis.tower --tailscale    # the owner's Tailscale devices only
 
 It answers GET only. It listens on 127.0.0.1 or on this Mac's Tailscale address, never on the
-local network or the internet. The Net Worth and Taxes tabs read the vault named by
-AXIS_DATA_DIR each time they are asked. The other tabs still get made-up data from
+local network or the internet. The Net Worth and Taxes tabs and the Projection screen read the
+vault named by AXIS_DATA_DIR each time they are asked. The other tabs still get made-up data from
 `axis.tower_sample`.
 """
 
@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
-from axis import tower_net_worth, tower_sample, tower_taxes
+from axis import tower_net_worth, tower_projection, tower_sample, tower_taxes
 from axis.vault import VaultError, open_vault
 
 HOST = "127.0.0.1"
@@ -57,6 +57,14 @@ def net_worth() -> dict[str, object]:
     return tower_net_worth.net_worth(vault)
 
 
+def projection() -> dict[str, object]:
+    try:
+        vault = open_vault()
+    except VaultError as error:
+        return tower_projection.unavailable(f"Cannot open the vault: {error}")
+    return tower_projection.projection(vault)
+
+
 def taxes() -> dict[str, object]:
     try:
         vault = open_vault()
@@ -68,6 +76,7 @@ def taxes() -> dict[str, object]:
 TABS: dict[str, Callable[[], dict[str, object]]] = {
     **tower_sample.TABS,
     "net-worth": net_worth,
+    "projection": projection,
     "taxes": taxes,
 }
 

@@ -84,6 +84,17 @@ def test_net_worth_without_a_safe_vault_shows_no_figures(ask, tmp_path, monkeypa
     assert (data["sample"], data["total"], data["groups"]) == (False, None, [])
 
 
+def test_the_projection_comes_from_the_vault(ask, tmp_path, monkeypatch):
+    assert "AXIS_DATA_DIR is not set" in json.loads(ask("/api/projection")[1])["problem"]
+    monkeypatch.setenv(vault.ENV_VAR, str(build(tmp_path / "vault")))
+    data = json.loads(ask("/api/projection")[1])
+    assert (data["sample"], data["problem"], data["as_of"]) == (False, None, "2026-01-05")
+    assert data["history"][-1]["day"] == "2028-12-31"
+    assert data["goals"][0]["amount"] == "145000"
+    # Today's figures never come with it, and the Net Worth tab has nothing projected.
+    assert "goals" not in json.loads(ask("/api/net-worth")[1])
+
+
 def test_taxes_without_a_safe_vault_show_no_figures(ask, tmp_path, monkeypatch):
     assert "AXIS_DATA_DIR is not set" in json.loads(ask("/api/taxes")[1])["problem"]
     folder = build(tmp_path / "vault")

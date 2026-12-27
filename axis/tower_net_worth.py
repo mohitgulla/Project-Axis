@@ -165,7 +165,7 @@ def _worth(snapshot: Snapshot, day: date) -> Decimal | None:
     return None if assets is None or debt is None else assets - debt
 
 
-def _months_before(day: date, months: int) -> date:
+def months_before(day: date, months: int) -> date:
     """The same day of an earlier month, or that month's last day if it is shorter."""
     index = day.year * 12 + day.month - 1 - months
     first = date(index // 12, index % 12 + 1, 1)
@@ -177,10 +177,10 @@ def _starts(end: date) -> dict[str, date]:
     starts = {
         "1D": end - timedelta(days=1),
         "1W": end - timedelta(days=7),
-        "1M": _months_before(end, 1),
-        "3M": _months_before(end, 3),
+        "1M": months_before(end, 1),
+        "3M": months_before(end, 3),
         "YTD": date(end.year, 1, 1),
-        "1Y": _months_before(end, 12),
+        "1Y": months_before(end, 12),
         "ALL": START,
     }
     return {name: max(starts[name], START) for name in RANGES}

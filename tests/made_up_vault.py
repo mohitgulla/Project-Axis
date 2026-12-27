@@ -57,6 +57,7 @@ Sample pay,100000,100000,ESTIMATE,sample
 Sample interest,50,50,from transactions,sample
 Sample dividends,25,25,from transactions,sample
 Sample loss allowed,-3000,-3000,computed,sample
+Less 401k pre-tax,-6000,-6000,ESTIMATE,sample
 Sample income,97075,97075,ESTIMATE,sample
 Sample deduction,16000,6000,ESTIMATE,sample
 Sample investment tax,7,,ESTIMATE,sample
@@ -114,13 +115,19 @@ def _history() -> list[dict]:
     return [*rows, {"date": "2026-01-05", "assets": 105000.25, "debt": 3000}]
 
 
+HOLDING = {
+    "account": {"id": "id Example Company RSU"},
+    "security": {"type": "EQUITY", "symbol": "SMPL", "name": "Example Company"},
+    "quantity": 300,
+}
+
 NET_WORTH_FILES = {
     "manual_accounts.csv": """\
 name,group,currency,amount,as_of,usd_per_unit,rate_date,rate_source,note
 Sample Deposit Abroad,cash,EUR,400,2025-12-20,1.25,2025-12-19,Sample Central Bank,sample
 """,
     f"{COPILOT}/accounts.json": json.dumps({"accounts": ACCOUNTS}),
-    f"{COPILOT}/holdings.json": json.dumps({"holdings": []}),
+    f"{COPILOT}/holdings.json": json.dumps({"holdings": [HOLDING]}),
     f"{COPILOT}/networth_history.json": json.dumps(_history()),
     f"{COPILOT}/transaction_counts.json": "[]",
 }
@@ -162,10 +169,39 @@ source
 """,
 }
 
+# What the Projection screen reads besides the rest. The other tabs work without them.
+ASSUMPTIONS, GOALS, UNVESTED = (
+    "projection_assumptions.csv",
+    "goals.csv",
+    "unvested_shares.csv",
+)
+PROJECTION_FILES = {
+    ASSUMPTIONS: """\
+name,low,middle,high,reason
+stock_growth,-10,5,10,sample forecast
+employer_stock_growth,-20,5,20,sample guess
+cash_growth,0,1,2,sample savings rate
+salary_growth,0,3,5,sample pay survey
+spending_growth,6,2,0,sample inflation
+""",
+    GOALS: """\
+goal,amount_usd,by_date,set_on,note
+net_worth,145000,2027-12-31,2026-01-02,sample goal
+""",
+    UNVESTED: """\
+vest_date,shares,status,source
+2026-01-02,20,actual,sample
+2026-07-02,20,ESTIMATE,sample
+2027-07-02,10.5,ESTIMATE,sample
+2029-01-02,99,ESTIMATE,sample
+""",
+}
+
 # What `broken:` does to a file: a cell that cannot be read, or a balance that does not add up.
 DAMAGE = {
     "tax/2026/estimate.csv": ("-8000,", "about 8000,"),
     "manual_accounts.csv": ("1.25", "about 1.25"),
+    ASSUMPTIONS: ("-10,", "about -10,"),
     f"{COPILOT}/accounts.json": ("20000.25", "19000.25"),
 }
 
@@ -174,7 +210,7 @@ def build(folder: Path, leave_out: tuple[str, ...] = (), broken: tuple[str, ...]
     """Write the files into *folder*, open to this user only, all saved on the same day."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
-    files = FILES | NET_WORTH_FILES | MOVES_FILES
+    files = FILES | NET_WORTH_FILES | MOVES_FILES | PROJECTION_FILES
     if unknown := ({*leave_out} - files.keys()) | ({*broken} - DAMAGE.keys()):
         raise ValueError(f"no such file: {unknown}")
     for name, text in files.items():

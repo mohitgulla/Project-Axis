@@ -3,6 +3,9 @@ import type { ComponentType, SVGProps } from "react";
 import { IconCreditCards, IconInvestments, IconNetWorth, IconOps, IconTaxes } from "../components/icons";
 import type { TabName } from "./api";
 
+/** A screen of its own, opened from the Net Worth card. It is not in the navigation. */
+export const PROJECTION = { tab: "projection", to: "/projection", label: "Projection" } as const;
+
 /** The five tabs, in order. The app opens on the first. */
 export const NAV: ReadonlyArray<{
   tab: TabName;

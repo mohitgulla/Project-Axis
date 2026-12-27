@@ -70,6 +70,40 @@ export interface NetWorth extends Omit<TabBase, "as_of"> {
   days_without_figure: number;
   groups: Array<{ name: string; debt: boolean; value: string; accounts: NetWorthAccount[] }>;
 }
+export type CaseName = "low" | "middle" | "high";
+/** One case on one day. The lines from `start` to `taxes` add up to `total`. */
+export interface ProjectionLines {
+  total: string;
+  start: string;
+  growth: string;
+  pay: string;
+  spending: string;
+  contributions: string;
+  vests: string;
+  taxes: string;
+  /** Investments turned into cash to cover a shortfall. In no total. */
+  sold: string;
+}
+/** Every figure is an estimate. */
+export interface Projection extends Omit<TabBase, "as_of"> {
+  /** The day of the starting balances, or null without them. */
+  as_of: string | null;
+  /** Why there is no projection. */
+  problem: string | null;
+  end: string;
+  history: Array<{ day: string } & Record<CaseName, string>>;
+  goals: Array<{
+    amount: string;
+    by: string;
+    cases: Array<{ case: CaseName; value: string; reached: boolean; gap: string | null }>;
+  }>;
+  goal_problem: string | null;
+  years: Array<{ day: string } & Record<CaseName, ProjectionLines>>;
+  /** Percent a year. */
+  assumptions: Array<{ name: string; reason: string } & Record<CaseName, string>>;
+  figures: Array<{ name: string; value: string; detail: string }>;
+  left_out: string[];
+}
 export interface Holding {
   name: string;
   category: string;
@@ -182,6 +216,7 @@ export interface Ops extends TabBase {
 
 export interface Tabs {
   "net-worth": NetWorth;
+  projection: Projection;
   investments: Investments;
   taxes: Taxes;
   "credit-cards": CreditCards;
