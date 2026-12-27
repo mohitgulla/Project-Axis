@@ -25,6 +25,10 @@ Load the employer stock vests, lots and sales. It is also safe to run again, and
 
     AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.employer
 
+Calculate a year's federal and California tax estimate, with each open question shown both ways. It reads `payslips.csv`, `estimate_inputs.csv` and `estimate_questions.csv` from the vault's `tax/<year>/` and writes to `reports/<year>/`. The columns are described in `axis/estimate.py`. It never prints an amount:
+
+    AXIS_DATA_DIR=~/Axis-Vault uv run python -m axis.estimate 2026
+
 Sign in to Robinhood. Only the owner does this, in a browser on the Mac mini, while Arc is not trading. `status` reads the saved login and `check` lists the accounts it can read, by last four digits:
 
     uv run python -m axis.robinhood_login login

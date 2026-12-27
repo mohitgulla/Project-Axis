@@ -35,6 +35,7 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 | Dividends, interest and other income | activity CSVs, by type (`axis/events.py`) | 1099-DIV, 1099-INT, 1099-MISC |
 | Wash sales | Axis matching, starting from the vault's list | 1099-B box 1g (same account only) |
 | Employer stock sales and vests | CSVs extracted from the plan reports | 1099-B |
+| Pay and withholding | `tax/<year>/payslips.csv` in the vault, updated by the owner each quarter and after a vest or bonus | W-2 |
 | 1099s | added to the vault by the owner | none |
 
 - MCP realized P&L is raw. It does not adjust for wash sales.
@@ -42,6 +43,7 @@ This is the plan of record. Changes go through a PR. Real figures, holdings and 
 - An activity type that is not in `axis/events.py` stops the import. Add it there with its meaning.
 - Employer stock files are `library/derived/<ticker>/<ticker>_<kind>.csv`, where kind is `rsu_releases_<year>`, `rsu_lots_<date>`, `sales_<year>` or `next_vest`. Their columns are in `axis/employer.py`.
 - The plan has already added its own wash-sale adjustments to some lots. Axis keeps them in a separate column. A sale's basis from the plan can include them too.
+- The full tax estimate is `python -m axis.estimate <year>`. Its vault files and their columns are described in `axis/estimate.py`. Tax rules are one file per year, `axis/tax/rules_<year>.py`, with an official source for each value.
 - Report the combined taxable total until per-account differences from share transfers are traced.
 
 ## 5. Wash-sale rules
@@ -152,3 +154,4 @@ Add a row in the PR that makes the decision. If a decision changes, edit its row
 | 9 | 2026-12-26 | Axis takes its working rules from what worked in Arc, without its experiment rules, split CI jobs or nightly full runs | Axis is smaller, and a private repo's CI uses a monthly allowance |
 | 10 | 2026-12-26 | Axis Tower opens at `http://mac-mini:4004`, without https | the name is easier to type than the address, and Tailscale already encrypts the traffic |
 | 11 | 2026-12-26 | Axis Tower may show real figures over Tailscale without a login | only the owner's iPhone and the Mac mini are on the network |
+| 12 | 2026-12-26 | A tax value that is not published yet is marked missing, and a return that needs it is not calculated | last year's value would look like a real figure |
