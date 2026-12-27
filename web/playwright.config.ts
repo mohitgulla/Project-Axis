@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 // Browser tests against the built app and the real server (axis/tower.py), on made-up data.
 // Run `npm run build` first; `make check` does. Screenshots land in e2e/screenshots/.
-// The second server has a vault with one missing file and one damaged file.
+// Each extra server has a vault with something missing or damaged.
+const SNAPSHOT = "library/snapshots/copilot/2026-01-05";
 const port = Number(process.env.AXIS_E2E_PORT ?? "4191");
 const baseURL = `http://127.0.0.1:${port}`;
 const server = (at: number, files = "") => ({
@@ -23,5 +24,10 @@ export default defineConfig({
     locale: "en-US",
     channel: "chromium", // the full browser, so there is one download
   },
-  webServer: [server(port), server(port + 1, "library/derived/tax/wash_sales_2026.csv broken:tax/2026/estimate.csv")],
+  webServer: [
+    server(port),
+    server(port + 1, "library/derived/tax/wash_sales_2026.csv broken:tax/2026/estimate.csv manual_accounts.csv"),
+    server(port + 2, `broken:${SNAPSHOT}/accounts.json`),
+    server(port + 3, `${SNAPSHOT}/networth_history.json`),
+  ],
 });

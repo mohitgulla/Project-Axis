@@ -6,11 +6,12 @@ builds one in a temporary folder and serves the app on it, for the browser tests
 left out, or damaged when it starts with `broken:`.
 """
 
+import json
 import os
 import shutil
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 SAVED = datetime(2026, 1, 5, 17, tzinfo=UTC)
@@ -65,19 +66,82 @@ Balance due (+) or refund (-),345,-79,ESTIMATE,sample
 """,
 }
 
+COPILOT = "library/snapshots/copilot/2026-01-05"
+
+
+def _account(name: str, mask: str | None, balance: float, kind: str, sub: str, **flags) -> dict:
+    return {
+        "id": f"id {name}",
+        "name": name,
+        "mask": mask,
+        "balance": balance,
+        "type": kind,
+        "subType": sub,
+        "isUserHidden": False,
+        "isUserClosed": False,
+        "isManual": False,
+        **flags,
+    }
+
+
+# They add up to 105,000.25 owned and 3,000 owed, as the last day of the history says.
+ACCOUNTS = [
+    _account("Sample Brokerage", "0001", 45000, "investment", "brokerage"),
+    _account("Sample Checking", "0002", 20000.25, "depository", "checking"),
+    _account("Sample Savings", "0007", 5000, "depository", "savings"),
+    _account("Example Company RSU", None, 15000, "investment", "other", isManual=True),
+    _account("Sample Roth IRA", "0003", 12000, "investment", "roth"),
+    _account("Sample 401k", "0008", 8000, "investment", "401k"),
+    _account("Sample Travel Card", "0004", 3000, "credit", "credit card"),
+    _account("Sample Store Card", "0006", 0, "credit", "credit card"),
+    _account("Sample Hidden Coins", None, 700, "investment", "crypto", isUserHidden=True),
+    _account("Sample Closed Account", "0009", 900, "investment", "brokerage", isUserClosed=True),
+]
+
+
+def _history() -> list[dict]:
+    """Daily figures with a slow rise and one jump. The days before 2025 are never shown."""
+    rows = [{"date": "2024-12-30", "assets": None, "debt": 5}]
+    rows.append({"date": "2024-12-31", "assets": 1, "debt": 0})
+    for n in range((date(2026, 1, 5) - date(2025, 1, 1)).days):
+        day = date(2025, 1, 1) + timedelta(days=n)
+        jump = 5000 if day >= date(2025, 7, 1) else 0
+        rows.append({"date": day.isoformat(), "assets": 80000 + 50 * n + jump, "debt": 2000})
+    return [*rows, {"date": "2026-01-05", "assets": 105000.25, "debt": 3000}]
+
+
+NET_WORTH_FILES = {
+    "manual_accounts.csv": """\
+name,group,currency,amount,as_of,usd_per_unit,rate_date,rate_source,note
+Sample Deposit Abroad,cash,EUR,400,2025-12-20,1.25,2025-12-19,Sample Central Bank,sample
+""",
+    f"{COPILOT}/accounts.json": json.dumps({"accounts": ACCOUNTS}),
+    f"{COPILOT}/holdings.json": json.dumps({"holdings": []}),
+    f"{COPILOT}/networth_history.json": json.dumps(_history()),
+    f"{COPILOT}/transaction_counts.json": "[]",
+}
+
+# What `broken:` does to a file: a cell that cannot be read, or a balance that does not add up.
+DAMAGE = {
+    "tax/2026/estimate.csv": ("-8000,", "about 8000,"),
+    "manual_accounts.csv": ("1.25", "about 1.25"),
+    f"{COPILOT}/accounts.json": ("20000.25", "19000.25"),
+}
+
 
 def build(folder: Path, leave_out: tuple[str, ...] = (), broken: tuple[str, ...] = ()) -> Path:
     """Write the files into *folder*, open to this user only, all saved on the same day."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
-    if unknown := {*leave_out, *broken} - FILES.keys():
+    files = FILES | NET_WORTH_FILES
+    if unknown := ({*leave_out} - files.keys()) | ({*broken} - DAMAGE.keys()):
         raise ValueError(f"no such file: {unknown}")
-    for name, text in FILES.items():
+    for name, text in files.items():
         if name in leave_out:
             continue
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text.replace("-8000,", "about 8000,") if name in broken else text)
+        path.write_text(text.replace(*DAMAGE[name]) if name in broken else text)
         os.utime(path, (SAVED.timestamp(), SAVED.timestamp()))
     return folder
 

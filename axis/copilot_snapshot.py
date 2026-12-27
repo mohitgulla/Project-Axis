@@ -39,6 +39,9 @@ class Account:
     last4: str
     balance: Decimal
     hidden: bool
+    closed: bool
+    manual: bool  # the owner updates it by hand in Copilot
+    name: str
 
     @property
     def label(self) -> str:
@@ -82,6 +85,9 @@ def _from_csv(folder: Path) -> Snapshot:
                 last4(r["mask_last4"]),
                 Decimal(r["balance"]),
                 r["hidden"] == "true",
+                r["closed"] == "true",
+                r["is_manual"] == "true",
+                r["name"],
             )
             for r in rows("accounts.csv")
         ],
@@ -111,6 +117,9 @@ def _from_json(folder: Path) -> Snapshot:
                 number[a["id"]],
                 Decimal(a["balance"]),
                 a["isUserHidden"],
+                a["isUserClosed"],
+                a["isManual"],
+                a["name"],
             )
             for a in accounts
         ],

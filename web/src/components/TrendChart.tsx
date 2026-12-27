@@ -1,14 +1,15 @@
 import { useId } from "react";
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 
-import { formatEt, formatMoney, formatPercent, type MoneyKind } from "../lib/format";
+import { formatDay, formatEt, formatMoney, formatPercent, PLAIN_DATE, type MoneyKind } from "../lib/format";
 import { TooltipBox } from "./chartKit";
 
 export interface TrendPoint {
-  t: string; // ISO time
-  v: number;
+  t: string; // ISO time, or a plain date
+  /** null: no figure. The line breaks there. */
+  v: number | null;
   /** overlay values (e.g. `b_SPY`), keyed by OverlayLine.key. */
-  [overlay: string]: number | string | undefined;
+  [overlay: string]: number | string | null | undefined;
 }
 
 /** An extra comparison line, read from `key`. */
@@ -19,9 +20,9 @@ export interface OverlayLine {
 }
 
 /**
- * Axis-less line, series colour by the sign of the change over the range, gradient fill
- * (~30% -> 0), hollow-ring endpoint, hover tooltip (time + value), optional dotted
- * reference line (start of range). TOWER_DESIGN §4.
+ * Axis-less line, straight from point to point, series colour by the sign of the change over the
+ * range, gradient fill (~30% -> 0), hollow-ring endpoint, hover tooltip (time + value), optional
+ * dotted reference line (start of range). TOWER_DESIGN §4.
  */
 export function TrendChart({
   data,
@@ -40,11 +41,11 @@ export function TrendChart({
   overlays?: OverlayLine[];
 }) {
   const gid = `trend-${useId().replace(/:/g, "")}`;
-  const first = data[0]?.v ?? 0;
-  const last = data[data.length - 1]?.v ?? 0;
+  const first = data.find((p) => p.v !== null)?.v ?? 0;
+  const lastIdx = data.findLastIndex((p) => p.v !== null);
+  const last = data[lastIdx]?.v ?? 0;
   const color = last >= (reference ?? first) ? "var(--pos)" : "var(--neg)";
   const fmt = format ?? ((v: number) => formatMoney(v, kind));
-  const lastIdx = data.length - 1;
 
   return (
     <div style={{ height }} className="w-full" data-testid="trend-chart">
@@ -64,10 +65,10 @@ export function TrendChart({
             cursor={{ stroke: "var(--border-input)", strokeWidth: 1 }}
             content={({ active, payload }) => {
               const p = payload?.[0]?.payload as TrendPoint | undefined;
-              if (!active || !p) return null;
+              if (!active || !p || p.v === null) return null;
               const base = reference ?? first;
               return (
-                <TooltipBox title={formatEt(p.t)}>
+                <TooltipBox title={PLAIN_DATE.test(p.t) ? formatDay(p.t) : formatEt(p.t)}>
                   {fmt(p.v)}
                   {overlays.length > 0 && base ? (
                     <span className="mt-1 block text-micro" data-testid="trend-overlay-tip">
@@ -88,7 +89,7 @@ export function TrendChart({
           {overlays.map((o) => (
             <Line
               key={o.key}
-              type="monotone"
+              type="linear"
               dataKey={o.key}
               stroke={o.color}
               strokeWidth={1.5}
@@ -100,7 +101,7 @@ export function TrendChart({
             />
           ))}
           <Area
-            type="monotone"
+            type="linear"
             dataKey="v"
             stroke={color}
             strokeWidth={2.5}

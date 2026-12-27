@@ -197,6 +197,8 @@ export function formatEt(t: Date | string | number): string {
   return `${parts.weekday} ${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
+/** A date without a time, `2026-12-25`. */
+export const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_PARTS = { year: "numeric", month: "short", day: "numeric" } as const;
 const ET_DAY = new Intl.DateTimeFormat("en-US", { ...DAY_PARTS, timeZone: ET_ZONE });
 const PLAIN_DAY = new Intl.DateTimeFormat("en-US", { ...DAY_PARTS, timeZone: "UTC" });
@@ -205,7 +207,7 @@ const PLAIN_DAY = new Intl.DateTimeFormat("en-US", { ...DAY_PARTS, timeZone: "UT
 export function formatDay(t: string): string {
   const d = new Date(t);
   if (Number.isNaN(d.getTime())) return "—";
-  return (/^\d{4}-\d{2}-\d{2}$/.test(t) ? PLAIN_DAY : ET_DAY).format(d);
+  return (PLAIN_DATE.test(t) ? PLAIN_DAY : ET_DAY).format(d);
 }
 
 /** `just now`, `4m ago`, `2h ago`, `3d ago` (floor; future times read `just now`). */
@@ -274,7 +276,17 @@ export interface FreshnessView {
   full: string;
 }
 
-/** The header freshness badge: compact age plus a full tooltip line. */
+const ISO_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: ET_ZONE }); // 2026-12-25
+
+/** Whole days from a plain date (`2026-12-25`) to today in New York, never below 0. */
+function daysSince(day: string, now: Date | number): number {
+  return Math.max(0, Math.round((Date.parse(ISO_DAY.format(now)) - Date.parse(day)) / 86_400_000));
+}
+
+/**
+ * The header freshness badge: compact age plus a full tooltip line. A source that has only a
+ * date counts in whole days: `today`, `2d ago`.
+ */
 export function freshnessView(
   src: FreshnessSource,
   now: Date | number = Date.now(),
@@ -284,9 +296,11 @@ export function freshnessView(
   if (at === null || at === undefined || ageSeconds(at, now) === null) {
     return { state: "none", compact: "no data", full: label ? `${label}: no data yet` : "no data yet" };
   }
-  const stale = Boolean(opts.stale) || (cadenceS !== undefined && isStale(at, cadenceS, now));
-  const age = formatAge(at, now);
-  const parts = [`as of ${formatEt(at)} ET`];
+  const days = typeof at === "string" && PLAIN_DATE.test(at) ? daysSince(at, now) : null;
+  const old = days === null ? isStale(at, cadenceS ?? Infinity, now) : days * 86_400 > STALE_FACTOR * (cadenceS ?? Infinity);
+  const stale = Boolean(opts.stale) || old;
+  const age = days === null ? formatAge(at, now) : days ? `${days}d ago` : "today";
+  const parts = [days === null ? `as of ${formatEt(at)} ET` : `as of ${formatDay(String(at))}`];
   if (label) parts.push(label);
   if (cadenceS !== undefined) parts.push(`stale after ${formatDuration(STALE_FACTOR * cadenceS)}`);
   return { state: stale ? "stale" : "fresh", compact: stale ? `stale · ${age}` : age, full: parts.join(" · ") };

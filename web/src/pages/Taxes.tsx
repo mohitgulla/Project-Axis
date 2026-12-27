@@ -8,14 +8,9 @@ import { KeyValueList } from "../components/KeyValueList";
 import { Money } from "../components/Money";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { TabView } from "../components/TabView";
+import { Small, Tag } from "../components/Text";
 import type { EstimateRow, GainsRow, TaxRow, TaxSection, TaxYear } from "../lib/api";
 import { formatDay, olderSource } from "../lib/format";
-
-const Tag = ({ children }: { children: ReactNode }) => (
-  <span className="whitespace-nowrap rounded-pill bg-control px-1.5 py-0.5 text-micro font-semibold text-secondary">
-    {children}
-  </span>
-);
 
 /** A figure from the vault in whole dollars, or a word when the file has none. */
 const Amount = ({ value, none = "Missing" }: { value: string | null; none?: string }) =>
@@ -24,10 +19,6 @@ const Amount = ({ value, none = "Missing" }: { value: string | null; none?: stri
   ) : (
     <Money value={Number(value)} kind="estimate" />
   );
-
-const Small = ({ children }: { children: ReactNode }) => (
-  <span className="axis-prose block text-caption text-secondary [overflow-wrap:anywhere]">{children}</span>
-);
 
 /** A card on one or more vault files: what is missing, then each file with the day it was saved. */
 function SourceCard({

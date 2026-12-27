@@ -18,14 +18,40 @@ export interface Share {
   value: string;
   share: string;
 }
-export interface NetWorth extends TabBase {
-  total: string;
+export interface NetWorthAccount {
+  name: string;
+  /** Empty when the account has no number. */
+  last4: string;
+  value: string;
+  /** The owner updates it by hand in Copilot. */
+  by_hand: boolean;
+  /** Set for an account that Copilot does not cover: its own currency and the rate used. */
+  manual: { currency: string; amount: string; as_of: string; rate_date: string; rate_source: string } | null;
+}
+export interface NetWorthRange {
+  name: string;
   start: string;
+  end: string;
+  start_value: string;
   change: string;
-  history: Array<{ at: string; value: string }>;
-  assets: Share[];
-  debts: Share[];
-  accounts: Array<{ name: string; last4: string; kind: string; value: string }>;
+  /** Null when the range starts at or below zero. */
+  share: string | null;
+}
+export interface NetWorth extends Omit<TabBase, "as_of"> {
+  /** The day of the Copilot snapshot, or null without one. */
+  as_of: string | null;
+  /** Why there are no figures at all, such as a vault that cannot be opened. */
+  problem: string | null;
+  copilot_problem: string | null;
+  manual_problem: string | null;
+  manual_total: string | null;
+  total: string | null;
+  /** Copilot's accounts against its own net worth for the day, which can be missing. */
+  check: { matches: boolean; accounts: string; copilot: string | null; difference: string | null } | null;
+  ranges: NetWorthRange[];
+  history: Array<{ day: string; value: string | null }>;
+  days_without_figure: number;
+  groups: Array<{ name: string; debt: boolean; value: string; accounts: NetWorthAccount[] }>;
 }
 export interface Holding {
   name: string;

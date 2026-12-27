@@ -20,7 +20,7 @@ NOW = datetime(2030, 3, 2, 17, tzinfo=UTC)
 TODAY = "2030-03-02"
 
 
-def account(id, mask, balance, type="depository", sub="checking", name="Sample", hidden=False):
+def account(id, mask, balance, type="depository", sub="checking", name="Sample", **flags):
     return {
         "id": id,
         "mask": mask,
@@ -28,7 +28,10 @@ def account(id, mask, balance, type="depository", sub="checking", name="Sample",
         "type": type,
         "subType": sub,
         "name": name,
-        "isUserHidden": hidden,
+        "isUserHidden": False,
+        "isUserClosed": False,
+        "isManual": False,
+        **flags,
     }
 
 
@@ -44,7 +47,7 @@ ACCOUNTS = [
     account("a", "900001", 100.10, name="Checking 12345678"),
     account("b", "0002", 200, "investment", "brokerage"),
     account("c", None, 50.05, "credit", "credit card"),
-    account("d", "0004", 999, hidden=True),
+    account("d", "0004", 999, isUserHidden=True),
 ]
 HOLDINGS = [holding("b", "SMPL", 1.5), holding("b", None, 2, "CASH")]
 HISTORY = [
@@ -416,16 +419,17 @@ def first(vault):
     """A snapshot in the first one's CSV form."""
     folder = vault / "library/snapshots/copilot/2030-02-28"
     folder.mkdir(parents=True)
-    keys = ("type", "subtype", "mask_last4", "balance", "hidden")
+    keys = ("type", "subtype", "mask_last4", "balance")
+    flags = {"hidden": "false", "closed": "false", "is_manual": "false", "name": "Sample"}
     write_csv(
         folder,
         "accounts.csv",
         [
-            dict(zip(keys, row, strict=True))
+            dict(zip(keys, row, strict=True)) | flags
             for row in [
-                ("depository", "checking", "0001", "90.10", "false"),
-                ("investment", "brokerage", "0002", "200", "false"),
-                ("depository", "savings", "0009", "5", "false"),
+                ("depository", "checking", "0001", "90.10"),
+                ("investment", "brokerage", "0002", "200"),
+                ("depository", "savings", "0009", "5"),
             ]
         ],
     )
