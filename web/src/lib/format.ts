@@ -197,6 +197,17 @@ export function formatEt(t: Date | string | number): string {
   return `${parts.weekday} ${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
+const DAY_PARTS = { year: "numeric", month: "short", day: "numeric" } as const;
+const ET_DAY = new Intl.DateTimeFormat("en-US", { ...DAY_PARTS, timeZone: ET_ZONE });
+const PLAIN_DAY = new Intl.DateTimeFormat("en-US", { ...DAY_PARTS, timeZone: "UTC" });
+
+/** `Dec 25, 2026`. A plain date (`2026-12-25`) stays that day; a time becomes its day in ET. */
+export function formatDay(t: string): string {
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return "—";
+  return (/^\d{4}-\d{2}-\d{2}$/.test(t) ? PLAIN_DAY : ET_DAY).format(d);
+}
+
 /** `just now`, `4m ago`, `2h ago`, `3d ago` (floor; future times read `just now`). */
 export function formatAge(t: Date | string | number, now: Date | number = Date.now()): string {
   const secs = ageSeconds(t, now);

@@ -7,6 +7,7 @@ import {
   formatAge,
   formatAsOf,
   formatAxisMoney,
+  formatDay,
   formatDuration,
   formatEt,
   formatMoney,
@@ -20,6 +21,14 @@ import {
   moneyParts,
   toneFor,
 } from "./format";
+
+describe("§3 days", () => {
+  it("keeps a plain date and turns a time into its day in New York", () => {
+    expect(formatDay("2026-12-25")).toBe("Dec 25, 2026");
+    expect(formatDay("2026-01-01T03:00:00+00:00")).toBe("Dec 31, 2025");
+    expect(formatDay("soon")).toBe("—");
+  });
+});
 
 describe("§3 money: commas, glyph, cents vs whole dollars, leading minus", () => {
   it("adds thousands commas", () => {

@@ -53,7 +53,8 @@ A 260 px sidebar with the five tabs. Cards sit in two columns with a 40 px gap; 
 
 ## 7. Data and age
 - One GET per tab from `axis/tower.py`. Every answer has `sample`, `as_of` and `cadence_s`. Amounts and shares are strings, so no digit is lost.
-- `sample: true` shows `Sample data` in the header, which stays on screen while scrolling.
+- `sample: true` shows `Sample data` in the header, which stays on screen while scrolling. Data from the vault has no such label.
+- The Taxes tab reads the vault files listed in `axis/tower_taxes.py`. Each card names its files and the day each was saved, and turns stale after three weeks. A file that is missing or cannot be read is named on the card and its figures are left out. Sample figures never take their place.
 - The app asks again every 60 seconds (30 or 120 in Settings), pauses while hidden and refreshes on return.
 - Each data card shows its age beside the title. Past three times its normal interval it turns orange and reads `stale`. Tap it for the exact time.
 - If the server stops answering, the last figures stay and the header says `Not updating`.
@@ -65,4 +66,4 @@ A 260 px sidebar with the five tabs. Cards sit in two columns with a 40 px gap; 
 - Sections remember whether they were open.
 
 ## 9. Checks
-`make check` builds the app and runs `web/e2e/` against the real server at 390, 520 and 1440 px in both themes: no sideways scroll, touch targets, smallest text and the `Sample data` label. When a tab changes, extend those tests. Screenshots land in `web/e2e/screenshots/`, which git ignores; attach them to the PR with `gh pr create --attach`, made-up data only.
+`make check` builds the app and runs `web/e2e/` against the real server at 390, 520 and 1440 px in both themes: no sideways scroll, touch targets, smallest text and the `Sample data` label. The servers read made-up vaults from `tests/made_up_vault.py`. When a tab changes, extend those tests. Screenshots land in `web/e2e/screenshots/`, which git ignores; attach them to the PR with `gh pr create --attach`, made-up data only.

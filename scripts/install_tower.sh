@@ -13,6 +13,7 @@ umask 077
 LABEL="com.projectaxis.tower"
 HOME_DIR="$HOME/.axis/tower"
 APP="$HOME_DIR/app"
+DATA_DIR="${AXIS_DATA_DIR:-$HOME/Axis-Vault}" # the vault the app reads
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
 
@@ -31,6 +32,10 @@ plist() {
     <string>--tailscale</string>
   </array>
   <key>WorkingDirectory</key><string>$APP</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>AXIS_DATA_DIR</key><string>$DATA_DIR</string>
+  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>

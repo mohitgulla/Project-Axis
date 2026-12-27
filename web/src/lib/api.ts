@@ -42,17 +42,90 @@ export interface Investments extends TabBase {
   categories: Share[];
   holdings: Holding[];
 }
-export interface Taxes extends TabBase {
+/** On every part of the Taxes tab: the vault files behind it, and what is not there. */
+export interface TaxSection {
+  sources: Array<{ file: string; saved: string }>;
+  waiting: string[];
+  problems: string[];
+  missing: string[];
+}
+export interface EstimateRow {
+  line: string;
+  kind: "item" | "total";
+  amount: string;
+  status: string;
+  note: string;
+}
+export interface GainsRow {
   year: number;
-  owed: string;
-  paid: string;
-  paid_share: string;
-  left: string;
-  short_term: string;
-  long_term: string;
-  net: string;
-  months: Array<{ month: string; gain: string | null }>;
-  current_month: string;
+  net_short_term: string | null;
+  net_long_term: string | null;
+  total_net: string | null;
+  carryover_in: string | null;
+  carryover_out: string | null;
+  wash_sale_adjustments_st: string | null;
+  status: string;
+  source: string;
+  /** The running total with the same amount, if there is one. */
+  splits?: string | null;
+}
+export interface WashSale {
+  sold_account: string;
+  sold_item: string;
+  sale_date: string;
+  loss: string;
+  replacement_item: string;
+  replacement_account: string;
+  replacement_date: string;
+  likelihood: string;
+  effect: string;
+  on_broker_1099: string;
+  status: string;
+}
+export interface DontBuy {
+  ticker: string;
+  reason: string;
+  loss_date: string;
+  last_day: string;
+  ended: boolean;
+}
+export interface TaxRow {
+  line: string;
+  status: string;
+  federal: string | null;
+  california: string | null;
+}
+export interface OpenItem {
+  id: string;
+  topic: string;
+  status: string;
+  detail: string;
+  settled_by: string;
+  settled: boolean;
+}
+export interface KeyDate {
+  date: string;
+  what: string;
+  detail: string;
+  past: boolean;
+}
+export interface TaxYear {
+  year: number;
+  summary: TaxSection & { totals: EstimateRow[]; tax: TaxRow[] };
+  gains: TaxSection & { rows: GainsRow[]; filed: GainsRow[] };
+  lines: TaxSection & { rows: EstimateRow[] };
+  wash_sales: TaxSection & { rows: WashSale[] };
+  dont_buy: TaxSection & { rows: DontBuy[] };
+  tax: TaxSection & { rows: TaxRow[] };
+  open_items: TaxSection & { rows: OpenItem[] };
+  key_dates: TaxSection & { rows: KeyDate[] };
+}
+export interface Taxes extends Omit<TabBase, "as_of"> {
+  as_of: string | null;
+  /** Why there are no figures at all, such as a vault that cannot be opened. */
+  problem: string | null;
+  open_year: number;
+  years: TaxYear[];
 }
 export interface CreditCards extends TabBase {
   points: number;

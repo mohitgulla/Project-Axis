@@ -137,7 +137,7 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 - Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
 - `uv run python -m axis.copilot` makes one pull: four named read tools, no other connector, and no shell, file or web tools. It saves a new dated snapshot whole or nothing. `python -m axis.copilot_snapshot OLD NEW` compares two. Adding a tool needs the owner's approval.
 - The pull runs every day at 5:00 am Pacific as a Hermes cron job, from its own copy in `~/.axis/copilot`. It posts in `#project-axis` only when a pull fails, the sign-in has expired, or the balances do not add up to net worth. A failed pull keeps the last good snapshot.
-- The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. The owner updates payslip figures each quarter, and after a vest or bonus.
+- The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. Until step 10.3 it shows the estimate files already in the vault, unchanged. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
 
 ## 12. Decisions
