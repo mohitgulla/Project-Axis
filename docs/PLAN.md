@@ -135,6 +135,7 @@ A view-only web app, added to the iPhone Home Screen from Safari.
 - Grades follow written rules in code, so the same trade always gets the same grade. The owner agrees the rules first.
 - Robinhood data comes from the Axis client. Other accounts come from Copilot Money if the automatic feed works, otherwise from exported files. Count each account once.
 - Copilot Money is read through its connector in Claude Code, set up for this repo's folder only. Code saves the raw answers to the vault; a model never retypes a figure.
+- `uv run python -m axis.copilot` makes one pull: four named read tools, no other connector, and no shell, file or web tools. It saves a new dated snapshot whole or nothing. `python -m axis.copilot_snapshot OLD NEW` compares two. Adding a tool needs the owner's approval.
 - The Taxes tab shows 2026 and 2027, with 2025 as filed for comparison. The owner updates payslip figures each quarter, and after a vest or bonus.
 - Copilot does not list points or rewards, so those need another source.
 

@@ -7,7 +7,7 @@ import pytest
 
 PACKAGE = Path(__file__).parent.parent / "axis"
 # The only modules that may use the network or read the clock. The rest cannot import them.
-ONLINE = {"axis.robinhood_login", "axis.tower", "axis.tower_sample"}
+ONLINE = {"axis.copilot", "axis.robinhood_login", "axis.tower", "axis.tower_sample"}
 # What the rest may import. Adding a name here needs the owner's approval.
 ALLOWED = {
     "collections",
